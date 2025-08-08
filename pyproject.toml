@@ -1,0 +1,57 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "better-codellama"
+version = "0.1.0"
+description = "Fine-tuning CodeLlama 7B for Python software engineering"
+authors = [
+    {name = "Sarthak", email = "sarthak@example.com"}
+]
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "torch>=2.1.0",
+    "torchvision",
+    "torchaudio",
+    "transformers==4.35.0",
+    "datasets==2.14.0",
+    "peft==0.6.0",
+    "accelerate==0.24.0",
+    "bitsandbytes==0.41.0",
+    "trl",
+    "lm-eval[all]",
+    "wandb",
+    "scikit-learn",
+    "matplotlib",
+    "seaborn",
+    "tqdm",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff",
+    "pyright",
+    "jupyter",
+    "ipykernel",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py310"
+select = ["E", "F", "W", "I", "N", "UP", "B", "A", "C4", "PIE", "SIM"]
+ignore = ["E501"]  # Line too long (handled by formatter)
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.pyright]
+include = ["src", "scripts", "tests"]
+exclude = ["**/__pycache__", ".venv", "checkpoints", "models"]
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.10"
+typeCheckingMode = "basic"
+useLibraryCodeForTypes = true
