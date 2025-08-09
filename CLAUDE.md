@@ -78,7 +78,7 @@ ruff check .
 pyright
 
 # Install dependencies
-pip install -e ".[dev]"
+uv pip install -e ".[dev]"
 ```
 
 ### Training Commands
@@ -105,3 +105,4 @@ python scripts/train.py --config configs/codellama_lora.yaml
 - Conservative approach chosen over aggressive optimization to ensure completion
 - RTX 4080 Super memory constraints are primary limiting factor
 - Will use W&B for experiment tracking
+- Use `uv` for python installations

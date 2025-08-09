@@ -1,0 +1,100 @@
+extend-include = ["*.ipynb"]
+line-length = 88
+include = [
+    "src/**/*.py",
+    "scripts/**/*.py",
+    "tests/**/*.py",
+    "pyproject.toml",
+]
+exclude = [
+    "data/**/*",
+    "models/**/*",
+    "checkpoints/**/*",
+    "results/**/*",
+    ".venv/**/*",
+    "__pycache__/**/*",
+]
+src = ["src", "scripts", "tests"]
+
+[lint]
+ignore = [
+    'D100',  # Missing docstring in public module
+    'D104',  # Missing docstring in public package
+    'D105',  # Missing docstring in magic method
+    'D107',  # Missing docstring in __init__
+    'E501',  # Line too long (handled by formatter)
+    'T201',  # Allow print statements (needed for scripts and debugging)
+    'FA102',  # Missing `from __future__ import annotations`, but uses PEP 585 collection
+    'RET504',  # Unnecessary assignment before `return` statement
+    'SIM300',  # yoda-conditions
+    'DOC201',  # Allow missing return documentation in simple cases
+    'D202',   # Allow blank lines after docstring
+    'D205',   # Allow single line docstrings
+    'D212',   # Allow multi-line docstring style
+]
+# Core linting rules for Better CodeLlama project
+select = [
+    'E',  # pycodestyle Error
+    'F',  # Pyflakes
+    'W',  # pycodestyle Warning
+    'I',  # Isort
+    'N',  # pep8-naming
+    'UP', # Pyupgrade
+    'B',  # flake8-bugbear
+    'A',  # flake8-builtins
+    'C4', # flake8-comprehensions
+    'PIE', # flake8-pie
+    'SIM', # flake8-simplify
+    'T',  # flake8-print (but T201 is ignored above)
+    'D',  # pydocstyle (with ignores above)
+    'DOC', # pydoclint (with ignores above)
+]
+preview = true
+
+[lint.flake8-builtins]
+builtins-ignorelist = ["input"]
+
+[lint.flake8-tidy-imports]
+ban-relative-imports = 'all'
+
+[lint.isort]
+combine-as-imports = true
+known-first-party = [
+    "better_codellama",
+    "src",
+]
+split-on-trailing-comma = false
+
+[lint.pep8-naming]
+ignore-names = [
+    "setUp",
+    "setUpClass", 
+    "tearDown",
+    "tearDownClass",
+    # ML/AI common variable names
+    "X",
+    "y",
+    "lr",
+]
+
+[lint.per-file-ignores]
+"__init__.py" = [
+    "F401",  # Import imported into __init__ by unused; consider adding to `__all__` or using a redundant alias
+    "F403",  # `from foo import *` used; unable to detect undefined names
+]
+"scripts/*.py" = [
+    "T201",  # Allow print statements in scripts
+    "D100",  # Missing docstring in public module (scripts don't need module docstrings)
+]
+
+[lint.pydocstyle]
+convention = "google"
+
+[lint.pydoclint]
+ignore-one-line-docstrings = false
+
+# Enforce module/package level imports only (no individual class/function imports)
+[lint.flake8-import-conventions]
+banned-from = [
+    "from typing import Dict, List, Set, Tuple",  # Use dict, list, set, tuple instead
+]

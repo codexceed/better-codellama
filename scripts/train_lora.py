@@ -1,0 +1,421 @@
+#!/usr/bin/env python3
+"""Training script for CodeLlama 7B fine-tuning with LoRA.
+
+Implements two-phase training approach:
+- Phase 1: General instruction tuning (epochs 1-2)
+- Phase 2: Specialized software engineering training (epoch 3)
+"""
+
+import argparse
+import datetime
+import pathlib
+import sys
+from typing import Any
+
+import datasets
+import torch
+import wandb
+from peft import LoraConfig, TaskType, get_peft_model, prepare_model_for_kbit_training
+from transformers import (
+    AutoModelForCausalLM,
+    AutoTokenizer,
+    BitsAndBytesConfig,
+    DataCollatorForLanguageModeling,
+    TrainingArguments,
+)
+from trl import SFTTrainer
+
+# Add src to path for imports
+sys.path.append(str(pathlib.Path(__file__).parent.parent / "src"))
+from data.preprocessing import DatasetPreprocessor
+
+
+class CodeLlamaTrainer:
+    """Handles CodeLlama fine-tuning with LoRA configuration."""
+
+    def __init__(
+        self,
+        model_name: str = "codellama/CodeLlama-7b-Python-hf",
+        output_dir: str = "./checkpoints",
+        data_dir: str = "./data",
+        config_file: str = "./configs/codellama_lora.yaml",
+    ) -> None:
+        """Initialize the trainer.
+
+        Args:
+            model_name: HuggingFace model identifier
+            output_dir: Directory for saving checkpoints and results
+            data_dir: Directory containing processed datasets
+            config_file: Path to LoRA configuration file
+        """
+        self.model_name = model_name
+        self.output_dir = pathlib.Path(output_dir)
+        self.data_dir = pathlib.Path(data_dir)
+        self.config_file = pathlib.Path(config_file)
+
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+
+        # Initialize components
+        self.tokenizer = None
+        self.model = None
+        self.lora_config = None
+        self.training_args = None
+
+    def load_config(self) -> dict[str, Any]:
+        """Load LoRA configuration from YAML file.
+
+        Returns:
+            Configuration dictionary
+        """
+        import yaml
+
+        with open(self.config_file, encoding="utf-8") as f:
+            config = yaml.safe_load(f)
+        return config
+
+    def setup_model_and_tokenizer(self) -> None:
+        """Initialize model and tokenizer with quantization."""
+        print("Setting up model and tokenizer...")
+
+        # Configure 4-bit quantization
+        bnb_config = BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_use_double_quant=True,
+            bnb_4bit_quant_type="nf4",
+            bnb_4bit_compute_dtype=torch.float16,
+        )
+
+        # Load tokenizer
+        self.tokenizer = AutoTokenizer.from_pretrained(
+            self.model_name,
+            trust_remote_code=True,
+            padding_side="right",
+        )
+
+        # Set padding token
+        if self.tokenizer.pad_token is None:
+            self.tokenizer.pad_token = self.tokenizer.eos_token
+
+        # Load model with quantization
+        self.model = AutoModelForCausalLM.from_pretrained(
+            self.model_name,
+            quantization_config=bnb_config,
+            device_map="auto",
+            trust_remote_code=True,
+            torch_dtype=torch.float16,
+        )
+
+        # Prepare model for k-bit training
+        self.model = prepare_model_for_kbit_training(self.model)
+
+        print(f"Model loaded: {self.model_name}")
+        print(f"Model device: {self.model.device}")
+        print(f"Model dtype: {self.model.dtype}")
+
+    def setup_lora_config(self) -> None:
+        """Configure LoRA parameters."""
+        config = self.load_config()
+        lora_params = config["lora"]
+
+        self.lora_config = LoraConfig(
+            task_type=TaskType.CAUSAL_LM,
+            r=lora_params["rank"],
+            lora_alpha=lora_params["alpha"],
+            lora_dropout=lora_params["dropout"],
+            target_modules=lora_params["target_modules"],
+            bias="none",
+        )
+
+        # Apply LoRA to model
+        self.model = get_peft_model(self.model, self.lora_config)
+
+        # Print trainable parameters
+        trainable_params = sum(
+            p.numel() for p in self.model.parameters() if p.requires_grad
+        )
+        total_params = sum(p.numel() for p in self.model.parameters())
+
+        print(f"Trainable parameters: {trainable_params:,}")
+        print(f"Total parameters: {total_params:,}")
+        print(f"Trainable percentage: {100 * trainable_params / total_params:.2f}%")
+
+    def load_datasets(
+        self, phase: int = 1
+    ) -> tuple[datasets.Dataset, datasets.Dataset]:
+        """Load training and validation datasets.
+
+        Args:
+            phase: Training phase (1 for general, 2 for specialized)
+
+        Returns:
+            Tuple of (train_dataset, eval_dataset)
+        """
+        print(f"Loading datasets for Phase {phase}...")
+
+        if phase == 1:
+            # Load main processed dataset
+            dataset_path = self.data_dir / "processed" / "combined_dataset"
+            if not dataset_path.exists():
+                print("Processed dataset not found. Running preprocessing...")
+                self._preprocess_datasets()
+
+            dataset_dict = datasets.load_from_disk(str(dataset_path))
+            train_dataset = dataset_dict["train"]
+            eval_dataset = dataset_dict["validation"]
+
+        else:  # Phase 2
+            # Load specialized dataset
+            phase2_path = self.data_dir / "processed" / "phase2_dataset"
+            if not phase2_path.exists():
+                print("Phase 2 dataset not found. Running preprocessing...")
+                self._preprocess_datasets()
+
+            phase2_dataset = datasets.load_from_disk(str(phase2_path))
+
+            # Split phase 2 dataset (smaller, so use 80/20)
+            split = phase2_dataset.train_test_split(test_size=0.2, seed=42)
+            train_dataset = split["train"]
+            eval_dataset = split["test"]
+
+        print(f"Train dataset size: {len(train_dataset)}")
+        print(f"Eval dataset size: {len(eval_dataset)}")
+
+        return train_dataset, eval_dataset
+
+    def _preprocess_datasets(self) -> None:
+        """Run dataset preprocessing if needed."""
+        print("Preprocessing datasets...")
+        processor = DatasetPreprocessor(self.data_dir)
+
+        # Create combined dataset
+        dataset_dict = processor.combine_datasets()
+
+        # Filter by length
+        filtered_dict = datasets.DatasetDict(
+            {
+                "train": processor.filter_by_length(dataset_dict["train"]),
+                "validation": processor.filter_by_length(dataset_dict["validation"]),
+            }
+        )
+
+        # Apply tokenization
+        tokenized_dict = filtered_dict.map(
+            processor.tokenize_function,
+            batched=True,
+            remove_columns=["dataset_source", "length"],
+        )
+
+        # Save processed datasets
+        output_dir = self.data_dir / "processed"
+        processor.save_datasets(tokenized_dict, output_dir)
+
+        # Create Phase 2 dataset
+        phase2_dataset = processor.create_phase2_dataset(dataset_dict["train"])
+        phase2_filtered = processor.filter_by_length(phase2_dataset)
+        phase2_tokenized = phase2_filtered.map(
+            processor.tokenize_function,
+            batched=True,
+            remove_columns=["dataset_source", "length"],
+        )
+
+        # Save Phase 2 dataset
+        phase2_tokenized.save_to_disk(str(output_dir / "phase2_dataset"))
+
+    def setup_training_args(self, phase: int = 1) -> None:
+        """Configure training arguments for the specified phase.
+
+        Args:
+            phase: Training phase (1 or 2)
+        """
+        config = self.load_config()
+        training_params = config["training"]
+
+        # Phase-specific parameters
+        if phase == 1:
+            num_train_epochs = 2
+            learning_rate = training_params["learning_rate"]
+            output_subdir = "phase1"
+        else:  # Phase 2
+            num_train_epochs = 1
+            learning_rate = (
+                training_params["learning_rate"] * 0.5
+            )  # Lower LR for specialization
+            output_subdir = "phase2"
+
+        run_name = f"codellama-lora-phase{phase}-{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}"
+
+        self.training_args = TrainingArguments(
+            output_dir=str(self.output_dir / output_subdir),
+            num_train_epochs=num_train_epochs,
+            per_device_train_batch_size=training_params["per_device_train_batch_size"],
+            per_device_eval_batch_size=training_params["per_device_eval_batch_size"],
+            gradient_accumulation_steps=training_params["gradient_accumulation_steps"],
+            learning_rate=learning_rate,
+            weight_decay=training_params["weight_decay"],
+            warmup_steps=training_params["warmup_steps"],
+            lr_scheduler_type=training_params["lr_scheduler_type"],
+            logging_steps=training_params["logging_steps"],
+            evaluation_strategy="steps",
+            eval_steps=training_params["eval_steps"],
+            save_strategy="steps",
+            save_steps=training_params["save_steps"],
+            save_total_limit=3,
+            load_best_model_at_end=True,
+            metric_for_best_model="eval_loss",
+            greater_is_better=False,
+            dataloader_pin_memory=False,  # Can cause issues with quantized models
+            fp16=True,
+            gradient_checkpointing=True,
+            remove_unused_columns=False,
+            report_to=["wandb"] if wandb.api.api_key else [],
+            run_name=run_name,
+        )
+
+    def train_phase(self, phase: int = 1) -> None:
+        """Execute training for specified phase.
+
+        Args:
+            phase: Training phase (1 for general, 2 for specialized)
+        """
+        print(f"\n{'=' * 60}")
+        print(f"STARTING PHASE {phase} TRAINING")
+        print(f"{'=' * 60}")
+
+        # Load datasets for this phase
+        train_dataset, eval_dataset = self.load_datasets(phase)
+
+        # Setup training arguments
+        self.setup_training_args(phase)
+
+        # Initialize W&B if available
+        if wandb.api.api_key:
+            wandb.init(
+                project="better-codellama",
+                name=self.training_args.run_name,
+                config={
+                    "phase": phase,
+                    "model_name": self.model_name,
+                    "lora_rank": self.lora_config.r,
+                    "lora_alpha": self.lora_config.lora_alpha,
+                    "train_dataset_size": len(train_dataset),
+                    "eval_dataset_size": len(eval_dataset),
+                },
+            )
+
+        # Create data collator
+        data_collator = DataCollatorForLanguageModeling(
+            tokenizer=self.tokenizer,
+            mlm=False,  # Causal LM, not masked LM
+        )
+
+        # Initialize trainer
+        trainer = SFTTrainer(
+            model=self.model,
+            train_dataset=train_dataset,
+            eval_dataset=eval_dataset,
+            args=self.training_args,
+            data_collator=data_collator,
+            tokenizer=self.tokenizer,
+            dataset_text_field="text",
+            max_seq_length=2048,
+        )
+
+        # Start training
+        print(f"Starting Phase {phase} training...")
+        print(f"Training for {self.training_args.num_train_epochs} epochs")
+        print(
+            f"Effective batch size: {self.training_args.per_device_train_batch_size * self.training_args.gradient_accumulation_steps}"
+        )
+
+        trainer.train()
+
+        # Save final model
+        final_model_path = self.output_dir / f"final_phase{phase}"
+        trainer.save_model(str(final_model_path))
+
+        print(f"Phase {phase} training completed!")
+        print(f"Model saved to: {final_model_path}")
+
+        # Close W&B run
+        if wandb.api.api_key:
+            wandb.finish()
+
+    def run_full_training(self) -> None:
+        """Execute complete two-phase training pipeline."""
+        print("🚀 Starting Better CodeLlama Fine-tuning Experiment")
+        print(f"Base model: {self.model_name}")
+        print(f"Output directory: {self.output_dir}")
+
+        # Setup model components
+        self.setup_model_and_tokenizer()
+        self.setup_lora_config()
+
+        # Phase 1: General instruction tuning
+        self.train_phase(phase=1)
+
+        # Phase 2: Specialized software engineering training
+        print("\n" + "=" * 60)
+        print("TRANSITIONING TO PHASE 2")
+        print("=" * 60)
+
+        # For Phase 2, we continue from Phase 1 checkpoint
+        phase1_final = self.output_dir / "final_phase1"
+        if phase1_final.exists():
+            print("Loading Phase 1 final model for Phase 2...")
+            # The model already has LoRA applied, just load the checkpoint
+            # This maintains the learned weights from Phase 1
+
+        self.train_phase(phase=2)
+
+        print("\n🎉 TRAINING COMPLETED!")
+        print("Final models available:")
+        print(f"  - Phase 1: {self.output_dir / 'final_phase1'}")
+        print(f"  - Phase 2: {self.output_dir / 'final_phase2'}")
+
+
+def main():
+    """Main training function."""
+    parser = argparse.ArgumentParser(description="Train CodeLlama with LoRA")
+    parser.add_argument(
+        "--model_name",
+        default="codellama/CodeLlama-7b-Python-hf",
+        help="HuggingFace model name",
+    )
+    parser.add_argument(
+        "--output_dir", default="./checkpoints", help="Output directory for checkpoints"
+    )
+    parser.add_argument("--data_dir", default="./data", help="Data directory")
+    parser.add_argument(
+        "--config_file",
+        default="./configs/codellama_lora.yaml",
+        help="LoRA configuration file",
+    )
+    parser.add_argument(
+        "--phase",
+        type=int,
+        choices=[1, 2],
+        help="Run specific phase only (default: run both phases)",
+    )
+
+    args = parser.parse_args()
+
+    # Initialize trainer
+    trainer = CodeLlamaTrainer(
+        model_name=args.model_name,
+        output_dir=args.output_dir,
+        data_dir=args.data_dir,
+        config_file=args.config_file,
+    )
+
+    if args.phase:
+        # Run specific phase only
+        trainer.setup_model_and_tokenizer()
+        trainer.setup_lora_config()
+        trainer.train_phase(args.phase)
+    else:
+        # Run full two-phase training
+        trainer.run_full_training()
+
+
+if __name__ == "__main__":
+    main()

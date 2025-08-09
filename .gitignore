@@ -89,6 +89,9 @@ data/processed/
 !configs/*.json
 !configs/*.yaml
 
+# Pyright
+!pyrightconfig.json
+
 # Cache
 .cache/
 cache/

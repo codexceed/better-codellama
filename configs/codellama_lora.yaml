@@ -1,0 +1,92 @@
+# CodeLlama 7B LoRA Fine-tuning Configuration
+# Based on experimental plan from brainstorming/claude/llm_finetuning_codellama.md
+
+model:
+  base_model: "codellama/CodeLlama-7b-Python-hf"
+  model_type: "causal_lm"
+
+quantization:
+  load_in_4bit: true
+  bnb_4bit_quant_type: "nf4"
+  bnb_4bit_compute_dtype: "bfloat16"
+  bnb_4bit_use_double_quant: true
+
+lora:
+  r: 64  # Higher rank for code patterns
+  lora_alpha: 16  # Scaling factor
+  target_modules:
+    - "q_proj"
+    - "k_proj"
+    - "v_proj"
+    - "o_proj"
+    - "gate_proj"
+    - "down_proj"
+    - "up_proj"
+  lora_dropout: 0.1
+  bias: "none"
+
+training:
+  output_dir: "./checkpoints/codellama-7b-python-se"
+  num_train_epochs: 3
+  per_device_train_batch_size: 2
+  per_device_eval_batch_size: 2
+  gradient_accumulation_steps: 8
+  learning_rate: 2e-4
+  lr_scheduler_type: "cosine"
+  warmup_ratio: 0.03
+  weight_decay: 0.001
+  max_seq_length: 2048
+  
+  # Memory optimization
+  dataloader_pin_memory: false
+  gradient_checkpointing: true
+  fp16: true
+  
+  # Monitoring
+  logging_steps: 25
+  eval_steps: 500
+  save_steps: 500
+  evaluation_strategy: "steps"
+  save_strategy: "steps"
+  load_best_model_at_end: true
+  metric_for_best_model: "eval_loss"
+  
+  # Experiment tracking
+  report_to: "wandb"
+  run_name: "codellama-7b-python-se-v1"
+
+datasets:
+  # Primary datasets from experiment plan
+  evol_instruct_code:
+    name: "nickrosh/Evol-Instruct-Code-80k-v1"
+    weight: 0.5  # 50% of training data
+  
+  code_alpaca:
+    name: "sahil2801/CodeAlpaca-20k"
+    weight: 0.25  # 25% of training data
+    
+  python_code_instructions:
+    name: "iamtarun/python_code_instructions_18k_alpaca"
+    weight: 0.25  # 25% of training data
+
+# Phase 2 training (specialized fine-tuning)
+phase2:
+  learning_rate: 1e-4  # Reduced learning rate
+  filter_criteria:
+    min_length: 1000  # Longer, more complex examples
+    keywords:
+      - "design pattern"
+      - "refactor"
+      - "architecture"
+      - "test"
+      - "debugging"
+      - "optimization"
+
+evaluation:
+  baseline_tasks:
+    - "humaneval"
+    - "mbpp"
+  
+  target_improvements:
+    humaneval_pass_at_1: 0.35  # From ~0.29
+    mbpp_pass_at_1: 0.45       # From ~0.38
