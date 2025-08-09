@@ -77,20 +77,6 @@ python -m bitsandbytes
 make train  # This will download required assets on first run
 ```
 
-## 📁 Project Structure
-
-```text
-better-codellama/
-├── src/                    # Core implementation
-│   └── data/              # Dataset preprocessing
-├── scripts/               # Training and evaluation scripts  
-├── data/                  # Raw and processed datasets
-├── configs/               # LoRA and training configurations
-├── checkpoints/           # Model checkpoints and adapters
-├── results/               # Evaluation results and metrics
-└── .makefiles/           # Development workflow automation
-```
-
 ## 🚀 Usage
 
 All training and evaluation workflows are available through make commands:

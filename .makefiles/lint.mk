@@ -1,5 +1,5 @@
 # linting.mk - Linting and code quality targets
-.PHONY: format lint lint-fix type-check pylint security lint-all check sort-imports
+.PHONY: format lint lint-fix type-check pylint security lint-all check sort-imports lint-yaml lint-toml-sort
 
 # Format code with ruff
 format:
@@ -48,14 +48,20 @@ security:
 	@rm -f bandit-report.json
 	@echo "✅ Security scan complete"
 
-.PHONY: lint/toml-sort
-lint/toml-sort: ## Run toml-sort
+lint-toml-sort:
+	@echo "📋 Sorting TOML files..."
 	toml-sort pyproject.toml -i
+	@echo "✅ TOML sorting complete"
+
+lint-yaml:
+	@echo "📄 Linting YAML files..."
+	yamllint . --strict
+	@echo "✅ YAML linting complete"
 
 # =====================================
 # 🚀 CATCH-ALL: Run all linters and checks
 # =====================================
-lint-all: format lint type-check pylint security
+lint-all: format lint type-check pylint security lint-yaml lint-toml-sort
 	@echo ""
 	@echo "🎉 All linting and security checks completed successfully!"
 	@echo ""

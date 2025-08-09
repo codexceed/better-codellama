@@ -1,6 +1,6 @@
 # CodeLlama 7B LoRA Fine-tuning Configuration
 # Based on experimental plan from brainstorming/claude/llm_finetuning_codellama.md
-
+---
 model:
   base_model: "codellama/CodeLlama-7b-Python-hf"
   model_type: "causal_lm"
@@ -36,12 +36,12 @@ training:
   warmup_ratio: 0.03
   weight_decay: 0.001
   max_seq_length: 2048
-  
+
   # Memory optimization
   dataloader_pin_memory: false
   gradient_checkpointing: true
   fp16: true
-  
+
   # Monitoring
   logging_steps: 25
   eval_steps: 500
@@ -50,7 +50,7 @@ training:
   save_strategy: "steps"
   load_best_model_at_end: true
   metric_for_best_model: "eval_loss"
-  
+
   # Experiment tracking
   report_to: "wandb"
   run_name: "codellama-7b-python-se-v1"
@@ -60,11 +60,11 @@ datasets:
   evol_instruct_code:
     name: "nickrosh/Evol-Instruct-Code-80k-v1"
     weight: 0.5  # 50% of training data
-  
+
   code_alpaca:
     name: "sahil2801/CodeAlpaca-20k"
     weight: 0.25  # 25% of training data
-    
+
   python_code_instructions:
     name: "iamtarun/python_code_instructions_18k_alpaca"
     weight: 0.25  # 25% of training data
@@ -86,7 +86,7 @@ evaluation:
   baseline_tasks:
     - "humaneval"
     - "mbpp"
-  
+
   target_improvements:
     humaneval_pass_at_1: 0.35  # From ~0.29
     mbpp_pass_at_1: 0.45       # From ~0.38
