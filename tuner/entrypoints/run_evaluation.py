@@ -28,7 +28,7 @@ def run_baseline_evaluation(model_path: str, output_dir: str) -> bool:
 
     try:
         # Modify the script to accept model path argument
-        result = subprocess.run(
+        subprocess.run(
             [
                 sys.executable,
                 str(script_path),
@@ -73,7 +73,7 @@ def run_se_evaluation(model_path: str, output_dir: str, base_model: str) -> bool
     script_path = pathlib.Path(__file__).parent / "eval_software_engineering.py"
 
     try:
-        result = subprocess.run(
+        subprocess.run(
             [
                 sys.executable,
                 str(script_path),

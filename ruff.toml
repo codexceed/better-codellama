@@ -1,8 +1,7 @@
 extend-include = ["*.ipynb"]
 line-length = 88
 include = [
-    "src/**/*.py",
-    "scripts/**/*.py",
+    "tuner/**/*.py",
     "tests/**/*.py",
     "pyproject.toml",
 ]
@@ -14,7 +13,7 @@ exclude = [
     ".venv/**/*",
     "__pycache__/**/*",
 ]
-src = ["src", "scripts", "tests"]
+src = ["tuner", "tests"]
 
 [lint]
 ignore = [
@@ -60,8 +59,7 @@ ban-relative-imports = 'all'
 [lint.isort]
 combine-as-imports = true
 known-first-party = [
-    "better_codellama",
-    "src",
+    "tuner",
 ]
 split-on-trailing-comma = false
 

@@ -10,25 +10,25 @@ authors = [
     {name = "Sarthak Joshi", email = "sarthak.xceed@gmail.com"}
 ]
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 dependencies = [
-    "torch==2.3.1",
-    "torchvision==0.18.1",
-    "torchaudio==2.3.1",
-    "transformers==4.42.0",
-    "datasets==3.6.0",
-    "peft==0.6.0",
-    "bitsandbytes==0.46.1",
-    "trl==0.9.4",
-    "lm-eval==0.4.9.1",
-    "wandb==0.17.5",
-    "scikit-learn==1.5.0",
-    "matplotlib==3.9.0",
-    "seaborn==0.13.2",
-    "tqdm==4.66.4",
-    "pyyaml==6.0.1",
-    "pandas==2.2.2",
-    "pyarrow==16.1.0",
+    "torch~=2.3.1",
+    "torchvision~=0.18.1",
+    "torchaudio~=2.3.1",
+    "transformers~=4.42.0",
+    "datasets~=3.6.0",
+    "peft~=0.6.0",
+    "bitsandbytes~=0.46.1",
+    "trl~=0.9.4",
+    "lm-eval~=0.4.9.1",
+    "wandb~=0.17.5",
+    "scikit-learn~=1.5.0",
+    "matplotlib~=3.9.0",
+    "seaborn~=0.13.2",
+    "tqdm~=4.66.4",
+    "pyyaml~=6.0.1",
+    "pandas~=2.2.2",
+    "pyarrow~=16.1.0",
 ]
 
 [project.optional-dependencies]
@@ -46,17 +46,15 @@ dev = [
 # Ruff configuration is now in ruff.toml
 
 [tool.hatch.build.targets.wheel]
-packages = ["src"]
+packages = ["tuner"]
 
 [tool.pyright]
-include = ["src", "scripts", "tests"]
+include = ["tuner", "tests"]
 exclude = ["**/__pycache__", ".venv", "checkpoints", "models"]
-venvPath = "."
-venv = ".venv"
-pythonVersion = "3.10"
+pythonVersion = "3.12"
 typeCheckingMode = "basic"
 useLibraryCodeForTypes = true
 
 [tool.bandit]
-exclude_dirs = ["tests", "scripts"]
+exclude_dirs = ["tests", "tuner/entrypoints"]
 skips = ["B101"]  # Skip assert_used test

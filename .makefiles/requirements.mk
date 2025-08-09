@@ -18,6 +18,3 @@ dev-requirements: uv-update
 	@echo "🛠️ Installing development dependencies..."
 	uv pip install -e ".[dev]"
 	@echo "✅ Development dependencies installed."
-
-# Alias for dev-requirements
-sync-requirements: dev-requirements

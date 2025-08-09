@@ -9,25 +9,20 @@ Implements two-phase training approach:
 import argparse
 import datetime
 import pathlib
-import sys
 from typing import Any
 
 import datasets
+import peft
 import torch
+import transformers
+import trl
 import wandb
-from peft import LoraConfig, TaskType, get_peft_model, prepare_model_for_kbit_training
-from transformers import (
-    AutoModelForCausalLM,
-    AutoTokenizer,
-    BitsAndBytesConfig,
-    DataCollatorForLanguageModeling,
-    TrainingArguments,
-)
-from trl import SFTTrainer
+import yaml
+from peft import peft_model
+from peft.tuners import lora
+from peft.utils import other as peft_utils, peft_types
 
-# Add src to path for imports
-sys.path.append(str(pathlib.Path(__file__).parent.parent / "src"))
-from data.preprocessing import DatasetPreprocessor
+from tuner.data import preprocessing
 
 
 class CodeLlamaTrainer:
@@ -56,10 +51,10 @@ class CodeLlamaTrainer:
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
         # Initialize components
-        self.tokenizer = None
-        self.model = None
-        self.lora_config = None
-        self.training_args = None
+        self.tokenizer: transformers.PreTrainedTokenizer | None = None
+        self.model: transformers.PreTrainedModel | peft_model.PeftModel | None = None
+        self.lora_config: lora.LoraConfig | None = None
+        self.training_args: trl.SFTConfig | None = None
 
     def load_config(self) -> dict[str, Any]:
         """Load LoRA configuration from YAML file.
@@ -67,8 +62,6 @@ class CodeLlamaTrainer:
         Returns:
             Configuration dictionary
         """
-        import yaml
-
         with open(self.config_file, encoding="utf-8") as f:
             config = yaml.safe_load(f)
         return config
@@ -78,7 +71,7 @@ class CodeLlamaTrainer:
         print("Setting up model and tokenizer...")
 
         # Configure 4-bit quantization
-        bnb_config = BitsAndBytesConfig(
+        bnb_config = transformers.BitsAndBytesConfig(
             load_in_4bit=True,
             bnb_4bit_use_double_quant=True,
             bnb_4bit_quant_type="nf4",
@@ -86,18 +79,19 @@ class CodeLlamaTrainer:
         )
 
         # Load tokenizer
-        self.tokenizer = AutoTokenizer.from_pretrained(
+        self.tokenizer = transformers.AutoTokenizer.from_pretrained(
             self.model_name,
             trust_remote_code=True,
             padding_side="right",
         )
 
         # Set padding token
+        assert self.tokenizer is not None, "Tokenizer should be loaded at this point"
         if self.tokenizer.pad_token is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
 
         # Load model with quantization
-        self.model = AutoModelForCausalLM.from_pretrained(
+        self.model = transformers.AutoModelForCausalLM.from_pretrained(
             self.model_name,
             quantization_config=bnb_config,
             device_map="auto",
@@ -106,19 +100,20 @@ class CodeLlamaTrainer:
         )
 
         # Prepare model for k-bit training
-        self.model = prepare_model_for_kbit_training(self.model)
+        assert self.model is not None, "Model should be loaded at this point"
+        self.model = peft_utils.prepare_model_for_kbit_training(self.model)
 
         print(f"Model loaded: {self.model_name}")
-        print(f"Model device: {self.model.device}")
-        print(f"Model dtype: {self.model.dtype}")
+        print(f"Model device: {getattr(self.model, 'device', 'unknown')}")
+        print(f"Model dtype: {getattr(self.model, 'dtype', 'unknown')}")
 
     def setup_lora_config(self) -> None:
         """Configure LoRA parameters."""
         config = self.load_config()
         lora_params = config["lora"]
 
-        self.lora_config = LoraConfig(
-            task_type=TaskType.CAUSAL_LM,
+        self.lora_config = lora.LoraConfig(
+            task_type=peft_types.TaskType.CAUSAL_LM,
             r=lora_params["rank"],
             lora_alpha=lora_params["alpha"],
             lora_dropout=lora_params["dropout"],
@@ -127,7 +122,13 @@ class CodeLlamaTrainer:
         )
 
         # Apply LoRA to model
-        self.model = get_peft_model(self.model, self.lora_config)
+        assert self.model is not None, "Model should be loaded before applying LoRA"
+        assert self.lora_config is not None, (
+            "LoRA config should be set before applying to model"
+        )
+        # At this point, model should be a PreTrainedModel before LoRA is applied
+        if not isinstance(self.model, peft_model.PeftModel):
+            self.model = peft.get_peft_model(self.model, self.lora_config)  # type: ignore
 
         # Print trainable parameters
         trainable_params = sum(
@@ -172,20 +173,36 @@ class CodeLlamaTrainer:
 
             phase2_dataset = datasets.load_from_disk(str(phase2_path))
 
-            # Split phase 2 dataset (smaller, so use 80/20)
-            split = phase2_dataset.train_test_split(test_size=0.2, seed=42)
-            train_dataset = split["train"]
-            eval_dataset = split["test"]
+            # Check if it's already a Dataset or DatasetDict and handle accordingly
+            if isinstance(phase2_dataset, datasets.DatasetDict):
+                # If it's already split, use the existing splits
+                train_dataset = phase2_dataset["train"]
+                eval_dataset = phase2_dataset.get(
+                    "validation", phase2_dataset.get("test", phase2_dataset["train"])
+                )
+            else:
+                # Split phase 2 dataset (smaller, so use 80/20)
+                split = phase2_dataset.train_test_split(test_size=0.2, seed=42)
+                train_dataset = split["train"]
+                eval_dataset = split["test"]
+
+            # Ensure we have Dataset objects
+            assert isinstance(train_dataset, datasets.Dataset), (
+                "train_dataset must be a Dataset"
+            )
+            assert isinstance(eval_dataset, datasets.Dataset), (
+                "eval_dataset must be a Dataset"
+            )
 
         print(f"Train dataset size: {len(train_dataset)}")
         print(f"Eval dataset size: {len(eval_dataset)}")
 
-        return train_dataset, eval_dataset
+        return train_dataset, eval_dataset  # type: ignore
 
     def _preprocess_datasets(self) -> None:
         """Run dataset preprocessing if needed."""
         print("Preprocessing datasets...")
-        processor = DatasetPreprocessor(self.data_dir)
+        processor = preprocessing.DatasetPreprocessor(self.data_dir)
 
         # Create combined dataset
         dataset_dict = processor.combine_datasets()
@@ -244,7 +261,7 @@ class CodeLlamaTrainer:
 
         run_name = f"codellama-lora-phase{phase}-{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}"
 
-        self.training_args = TrainingArguments(
+        self.training_args = trl.SFTConfig(
             output_dir=str(self.output_dir / output_subdir),
             num_train_epochs=num_train_epochs,
             per_device_train_batch_size=training_params["per_device_train_batch_size"],
@@ -276,6 +293,9 @@ class CodeLlamaTrainer:
 
         Args:
             phase: Training phase (1 for general, 2 for specialized)
+
+        Raises:
+            RuntimeError: If model, tokenizer, or training args are not set up
         """
         print(f"\n{'=' * 60}")
         print(f"STARTING PHASE {phase} TRAINING")
@@ -288,7 +308,7 @@ class CodeLlamaTrainer:
         self.setup_training_args(phase)
 
         # Initialize W&B if available
-        if wandb.api.api_key:
+        if wandb.api.api_key and self.training_args and self.lora_config:
             wandb.init(
                 project="better-codellama",
                 name=self.training_args.run_name,
@@ -302,14 +322,20 @@ class CodeLlamaTrainer:
                 },
             )
 
+        # Ensure required components are loaded
+        if self.tokenizer is None or self.model is None or self.training_args is None:
+            raise RuntimeError(
+                "Model, tokenizer, and training args must be set up first."
+            )
+
         # Create data collator
-        data_collator = DataCollatorForLanguageModeling(
+        data_collator = transformers.DataCollatorForLanguageModeling(
             tokenizer=self.tokenizer,
             mlm=False,  # Causal LM, not masked LM
         )
 
         # Initialize trainer
-        trainer = SFTTrainer(
+        trainer = trl.SFTTrainer(
             model=self.model,
             train_dataset=train_dataset,
             eval_dataset=eval_dataset,
@@ -322,12 +348,13 @@ class CodeLlamaTrainer:
 
         # Start training
         print(f"Starting Phase {phase} training...")
-        print(f"Training for {self.training_args.num_train_epochs} epochs")
-        print(
-            f"Effective batch size: {self.training_args.per_device_train_batch_size * self.training_args.gradient_accumulation_steps}"
-        )
+        if self.training_args:
+            print(f"Training for {self.training_args.num_train_epochs} epochs")
+            print(
+                f"Effective batch size: {self.training_args.per_device_train_batch_size * self.training_args.gradient_accumulation_steps}"
+            )
 
-        trainer.train()
+        trainer.train()  # type: ignore
 
         # Save final model
         final_model_path = self.output_dir / f"final_phase{phase}"

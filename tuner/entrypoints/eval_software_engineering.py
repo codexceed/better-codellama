@@ -9,14 +9,15 @@ Tests the model's ability to:
 - Follow best practices
 """
 
+import argparse
 import json
 import pathlib
 import time
 from typing import Any
 
 import torch
-from peft import PeftModel
-from transformers import AutoModelForCausalLM, AutoTokenizer
+import transformers
+from peft import peft_model
 
 
 class SoftwareEngineeringEvaluator:
@@ -33,25 +34,28 @@ class SoftwareEngineeringEvaluator:
         """
         self.model_path = pathlib.Path(model_path)
         self.base_model = base_model
-        self.tokenizer = None
-        self.model = None
+        self.tokenizer: transformers.PreTrainedTokenizer | None = None
+        self.model: transformers.AutoModelForCausalLM | peft_model.PeftModel | None = (
+            None
+        )
 
     def load_model(self) -> None:
         """Load the fine-tuned model and tokenizer."""
         print(f"Loading model from: {self.model_path}")
 
         # Load tokenizer
-        self.tokenizer = AutoTokenizer.from_pretrained(
+        self.tokenizer = transformers.AutoTokenizer.from_pretrained(
             self.base_model,
             trust_remote_code=True,
             padding_side="left",  # For generation
         )
 
+        assert self.tokenizer is not None, "Tokenizer should be loaded at this point"
         if self.tokenizer.pad_token is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
 
         # Load base model
-        base_model = AutoModelForCausalLM.from_pretrained(
+        base_model = transformers.AutoModelForCausalLM.from_pretrained(
             self.base_model,
             torch_dtype=torch.float16,
             device_map="auto",
@@ -61,17 +65,20 @@ class SoftwareEngineeringEvaluator:
         # Load LoRA weights if this is a PEFT model
         if (self.model_path / "adapter_config.json").exists():
             print("Loading LoRA adapter...")
-            self.model = PeftModel.from_pretrained(base_model, str(self.model_path))
+            self.model = peft_model.PeftModel.from_pretrained(
+                base_model, str(self.model_path)
+            )  # type: ignore
         else:
             # Full model checkpoint
-            self.model = AutoModelForCausalLM.from_pretrained(
+            self.model = transformers.AutoModelForCausalLM.from_pretrained(  # type: ignore
                 str(self.model_path),
                 torch_dtype=torch.float16,
                 device_map="auto",
                 trust_remote_code=True,
             )
 
-        self.model.eval()
+        assert self.model is not None, "Model should be loaded at this point"
+        self.model.eval()  # type: ignore
         print("✅ Model loaded successfully")
 
     def generate_response(self, prompt: str, max_new_tokens: int = 512) -> str:
@@ -83,12 +90,26 @@ class SoftwareEngineeringEvaluator:
 
         Returns:
             Generated response text
+
+        Raises:
+            RuntimeError: If model or tokenizer is not loaded
         """
+        if self.tokenizer is None or self.model is None:
+            raise RuntimeError(
+                "Model and tokenizer must be loaded first. Call load_model()."
+            )
+
         inputs = self.tokenizer(prompt, return_tensors="pt", padding=True)
-        inputs = {k: v.to(self.model.device) for k, v in inputs.items()}
+        # Get device - handle both AutoModelForCausalLM and PeftModel
+        device = getattr(
+            self.model,
+            "device",
+            torch.device("cuda" if torch.cuda.is_available() else "cpu"),
+        )
+        inputs = {k: v.to(device) for k, v in inputs.items()}
 
         with torch.no_grad():
-            outputs = self.model.generate(
+            outputs = self.model.generate(  # type: ignore
                 **inputs,
                 max_new_tokens=max_new_tokens,
                 temperature=0.2,
@@ -104,7 +125,11 @@ class SoftwareEngineeringEvaluator:
         return response.strip()
 
     def load_evaluation_tasks(self) -> list[dict[str, Any]]:
-        """Load software engineering evaluation tasks."""
+        """Load software engineering evaluation tasks.
+
+        Returns:
+            Software engineering tasks.
+        """
 
         tasks = [
             {
@@ -398,8 +423,6 @@ A user reports that their web application is randomly crashing with "NoneType ob
 
 def main():
     """Main evaluation function."""
-    import argparse
-
     parser = argparse.ArgumentParser(
         description="Evaluate software engineering capabilities"
     )

@@ -4,13 +4,16 @@
 Preprocesses and combines all training datasets into the format needed for training.
 """
 
+import json
 import pathlib
 import sys
 import time
+import traceback
 
-# Add src to path for imports
-sys.path.append(str(pathlib.Path(__file__).parent.parent / "src"))
-from data.preprocessing import DatasetPreprocessor
+import datasets
+
+from tuner import exceptions
+from tuner.data import preprocessing
 
 
 def main():
@@ -19,7 +22,7 @@ def main():
     print("=" * 50)
 
     # Set up paths
-    project_root = pathlib.Path(__file__).parent.parent
+    project_root = pathlib.Path(__file__).parent.parent.parent
     data_dir = project_root / "data"
     output_dir = project_root / "data" / "processed"
 
@@ -38,7 +41,7 @@ def main():
     try:
         # Initialize preprocessor
         print("\n📊 Initializing dataset preprocessor...")
-        processor = DatasetPreprocessor(data_dir)
+        processor = preprocessing.DatasetPreprocessor(data_dir)
 
         # Load and combine datasets
         print("📥 Loading and combining datasets...")
@@ -73,9 +76,7 @@ def main():
             )
 
         # Convert back to DatasetDict
-        from datasets import DatasetDict
-
-        final_dataset_dict = DatasetDict(tokenized_dict)
+        final_dataset_dict = datasets.DatasetDict(tokenized_dict)
 
         # Save main processed datasets
         print("💾 Saving processed datasets...")
@@ -114,18 +115,14 @@ def main():
         # Load and display statistics file
         stats_file = output_dir / "dataset_stats.json"
         if stats_file.exists():
-            import json
-
             with open(stats_file, encoding="utf-8") as f:
                 stats = json.load(f)
             print("\n📈 Detailed Statistics:")
             for key, value in stats.items():
                 print(f"  {key}: {value:,}")
 
-    except Exception as e:
+    except exceptions.FineTuningError as e:
         print(f"❌ Error during preprocessing: {e}")
-        import traceback
-
         traceback.print_exc()
         sys.exit(1)
 

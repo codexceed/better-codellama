@@ -11,8 +11,10 @@ This project implements a comprehensive fine-tuning pipeline to enhance CodeLlam
 - **Debugging and testing strategies** (pytest, mocking, etc.)
 - **Professional development practices** and clean code principles
 
-## 🔧 Hardware Requirements
+## 🔧 Requirements
 
+### System Requirements
+- **Python**: 3.12
 - **GPU**: RTX 4080 Super (16GB VRAM) or equivalent
 - **RAM**: 32GB system RAM recommended
 - **Storage**: ~50GB for models, datasets, and checkpoints
@@ -30,7 +32,7 @@ This project implements a comprehensive fine-tuning pipeline to enhance CodeLlam
 **Step 1: Create fresh conda environment**
 
 ```bash
-conda create -n better-codellama python=3.10
+conda create -n better-codellama python=3.12
 conda activate better-codellama
 ```
 
@@ -56,18 +58,16 @@ nvidia-smi      # Should show your GPU
 ### 2. Install PyTorch with Matching CUDA
 
 ```bash
-# Install PyTorch with CUDA 12.1 support (compatible with CUDA 12.8)
 pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
 ```
 
 ### 3. Install Project Dependencies
 
 ```bash
-# Install all project dependencies including bitsandbytes
-pip install -e ".[dev]"
+make dev-requirements
 
 # Verify bitsandbytes works
-python -c "import bitsandbytes; print('✅ bitsandbytes working!')"
+python -m bitsandbytes
 ```
 
 ### 4. Download Data & Models
@@ -95,6 +95,14 @@ better-codellama/
 
 All training and evaluation workflows are available through make commands:
 
+### Dependency Management
+
+```bash
+make uv-update            # Update uv package manager to latest version
+make requirements         # Install production dependencies only
+make dev-requirements     # Install all dependencies including development tools
+```
+
 ### Training Pipeline
 
 ```bash
@@ -112,13 +120,31 @@ make eval-se MODEL_PATH=./checkpoints/final_phase2    # SE evaluation
 make eval-all MODEL_PATH=./checkpoints/final_phase2   # Comprehensive evaluation
 ```
 
-### Development Tools
+### Development & Code Quality
+
+**⚠️ CRITICAL: All code changes must pass `make lint-all` before acceptance**
 
 ```bash
-make lint                 # Code quality checks
-make type-check          # Static type analysis
-make format              # Automatic code formatting
+# Primary quality gate - run this before any code submission
+make lint-all            # Complete quality check suite (format, lint, type-check, pylint, security)
+
+# Individual quality checks
+make format              # Auto-format code with ruff
+make lint                # Run ruff linter (src/ strict, scripts/ warnings only)
+make lint-fix            # Auto-fix linting issues + format
+make type-check          # Static type analysis with pyright
+make pylint              # Additional linting with pylint
+make security            # Security scan with bandit
+make check               # Quick validation (lint + type-check + security, no formatting)
 ```
+
+**Quality Standards**: This project enforces strict code quality through multiple linters:
+- **ruff**: Code formatting and linting (Google Python Style Guide)
+- **pyright**: Static type checking
+- **pylint**: Additional code analysis
+- **bandit**: Security vulnerability scanning
+
+The `lint-all` target runs all quality checks and must pass completely before any code changes can be accepted.
 
 ## 🎯 Goals & Results
 
@@ -139,7 +165,7 @@ make format              # Automatic code formatting
 1. **Create fresh environment with specific CUDA version**:
 
    ```bash
-   conda create -n better-codellama-cuda12 python=3.10
+   conda create -n better-codellama-cuda12 python=3.12
    conda activate better-codellama-cuda12
    ```
 
@@ -169,14 +195,10 @@ make format              # Automatic code formatting
    python -c "import bitsandbytes; print('✅ bitsandbytes working!')"
    ```
 
-**Reference**: [bitsandbytes CUDA compatibility chart](https://huggingface.co/docs/bitsandbytes/main/en/installation#cuda-compile)
+**Reference**: [bitsandbytes CUDA compatibility chart](https://huggingface.co/docs/bitsandbytes/main/en/installation#cuda-pip)
 
 ### Other Common Issues
 
 - **Out of Memory**: Reduce batch size in `configs/codellama_lora.yaml`
 - **Download Issues**: Ensure sufficient disk space (~50GB) and stable internet
-- **Import Errors**: Run `pip install -e ".[dev]"` to ensure all dependencies
-
-## 📄 License
-
-MIT License - see LICENSE file for details.
+- **Import Errors**: Run `uv pip install -e ".[dev]"` to ensure all dependencies

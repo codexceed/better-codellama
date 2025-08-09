@@ -31,34 +31,12 @@ def setup_environment():
     )
 
 
-def check_dependencies():
-    """Check if required dependencies are installed."""
-    try:
-        import datasets
-        import peft
-        import torch
-        import transformers
-        import trl
-        import wandb
+def check_data_and_model() -> bool:
+    """Check if required data and model files exist.
 
-        print("✅ All required packages found")
-        print(f"  PyTorch: {torch.__version__}")
-        print(f"  Transformers: {transformers.__version__}")
-        print(f"  PEFT: {peft.__version__}")
-        print(f"  CUDA available: {torch.cuda.is_available()}")
-        if torch.cuda.is_available():
-            print(f"  GPU: {torch.cuda.get_device_name(0)}")
-            print(
-                f"  GPU Memory: {torch.cuda.get_device_properties(0).total_memory / 1e9:.1f} GB"
-            )
-    except ImportError as e:
-        print(f"❌ Missing dependency: {e}")
-        print("Please install dependencies with: pip install -e .")
-        sys.exit(1)
-
-
-def check_data_and_model():
-    """Check if required data and model files exist."""
+    Returns:
+        bool: True if all required files exist, False otherwise.
+    """
     project_root = pathlib.Path(__file__).parent.parent
 
     # Check model
@@ -108,7 +86,7 @@ def launch_training():
 
     # Execute training script
     try:
-        result = subprocess.run([sys.executable, str(script_path)], check=True)
+        subprocess.run([sys.executable, str(script_path)], check=True)
 
         print("\n🎉 TRAINING COMPLETED SUCCESSFULLY!")
 
@@ -127,9 +105,6 @@ def main():
 
     # Setup environment
     setup_environment()
-
-    # Check dependencies
-    check_dependencies()
 
     # Verify data and models
     if not check_data_and_model():

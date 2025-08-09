@@ -51,15 +51,11 @@ Following the CodeLlama fine-tuning plan from `brainstorming/claude/llm_finetuni
 ## Development Guidelines
 
 ### Code Quality
-- Use `ruff` for linting and formatting
-- Use `pyright` for type checking
-- Follow Google Python Style Guide conventions
-- Maintain clean git history
+- Use the `code-quality` agent to ensure acceptable coding standards.
 
 ### Project Structure
 ```
-src/           # Core implementation
-scripts/       # Training/evaluation scripts
+tuner/           # Core implementation
 data/          # Dataset processing
 configs/       # Training configurations
 checkpoints/   # Model saves
@@ -106,3 +102,4 @@ python scripts/train.py --config configs/codellama_lora.yaml
 - RTX 4080 Super memory constraints are primary limiting factor
 - Will use W&B for experiment tracking
 - Use `uv` for python installations
+- Always check code quality after coding changes via code-quality agent.

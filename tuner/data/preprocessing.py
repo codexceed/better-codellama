@@ -47,7 +47,9 @@ class DatasetPreprocessor:
             model_name: HuggingFace model name for tokenizer initialization
         """
         self.data_dir = pathlib.Path(data_dir)
-        self.tokenizer = transformers.AutoTokenizer.from_pretrained(model_name)
+        self.tokenizer = transformers.AutoTokenizer.from_pretrained(
+            model_name, revision="d4178f5"
+        )
         if self.tokenizer.pad_token is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
 
@@ -122,18 +124,21 @@ class DatasetPreprocessor:
 
         formatted_data = []
         for _, row in df.iterrows():
+            instruction_str = str(row["instruction"])
+            input_val = row.get("input")
+            input_str = (
+                "" if input_val is None or pd.isna(input_val) else str(input_val)
+            )
+            output_str = str(row["output"])
+
             formatted_item = {
                 "text": create_training_prompt(
-                    instruction=row["instruction"],
-                    input_text=row.get("input", "")
-                    if pd.notna(row.get("input"))
-                    else "",
-                    output=row["output"],
+                    instruction=instruction_str,
+                    input_text=input_str,
+                    output=output_str,
                 ),
                 "dataset_source": "python_code_instructions",
-                "length": len(str(row["instruction"]))
-                + len(str(row.get("input", "")))
-                + len(str(row["output"])),
+                "length": len(instruction_str) + len(input_str) + len(output_str),
             }
             formatted_data.append(formatted_item)
 
@@ -167,6 +172,30 @@ class DatasetPreprocessor:
 
         return datasets.Dataset.from_list(formatted_data)
 
+    def _load_all_datasets(
+        self,
+    ) -> tuple[datasets.Dataset, datasets.Dataset, datasets.Dataset, datasets.Dataset]:
+        """Load all datasets and return as tuple."""
+        print("Loading datasets...")
+        evol_dataset = self.load_evol_instruct_code()
+        alpaca_dataset = self.load_code_alpaca()
+        python_dataset = self.load_python_code_instructions()
+        custom_dataset = self.create_custom_se_dataset()
+
+        print(
+            f"Dataset sizes: Evol={len(evol_dataset)}, Alpaca={len(alpaca_dataset)}, Python={len(python_dataset)}, Custom={len(custom_dataset)}"
+        )
+        return evol_dataset, alpaca_dataset, python_dataset, custom_dataset
+
+    def _sample_dataset(
+        self, dataset: datasets.Dataset, target_samples: int
+    ) -> datasets.Dataset:
+        """Sample a dataset to target size."""
+        actual_samples = min(target_samples, len(dataset))
+        if actual_samples == len(dataset):
+            return dataset
+        return dataset.shuffle(seed=42).select(range(actual_samples))
+
     def combine_datasets(
         self,
         evol_weight: float = 0.5,
@@ -185,62 +214,36 @@ class DatasetPreprocessor:
         Returns:
             DatasetDict with train/validation splits
         """
-
-        print("Loading datasets...")
-        evol_dataset = self.load_evol_instruct_code()
-        alpaca_dataset = self.load_code_alpaca()
-        python_dataset = self.load_python_code_instructions()
-        custom_dataset = self.create_custom_se_dataset()
-
-        print(
-            f"Dataset sizes: Evol={len(evol_dataset)}, Alpaca={len(alpaca_dataset)}, Python={len(python_dataset)}, Custom={len(custom_dataset)}"
+        # Load all datasets
+        evol_dataset, alpaca_dataset, python_dataset, custom_dataset = (
+            self._load_all_datasets()
         )
 
         # Calculate sample sizes based on weights
         total_samples = 50000  # Target total for memory efficiency
-        evol_samples = int(total_samples * evol_weight)
-        alpaca_samples = int(total_samples * alpaca_weight)
-        python_samples = int(total_samples * python_weight)
-        custom_samples = int(total_samples * custom_weight)
+        weights = [evol_weight, alpaca_weight, python_weight, custom_weight]
+        datasets_list = [evol_dataset, alpaca_dataset, python_dataset, custom_dataset]
 
-        # Sample datasets
-        evol_sampled = evol_dataset.shuffle(seed=42).select(
-            range(min(evol_samples, len(evol_dataset)))
-        )
-        alpaca_sampled = alpaca_dataset.shuffle(seed=42).select(
-            range(min(alpaca_samples, len(alpaca_dataset)))
-        )
-        python_sampled = python_dataset.shuffle(seed=42).select(
-            range(min(python_samples, len(python_dataset)))
-        )
-        # For custom dataset, use all examples if fewer than calculated samples
-        custom_sampled = (
-            custom_dataset.shuffle(seed=42).select(
-                range(min(custom_samples, len(custom_dataset)))
-            )
-            if len(custom_dataset) > custom_samples
-            else custom_dataset
-        )
+        # Sample all datasets
+        sampled_datasets = [
+            self._sample_dataset(dataset, int(total_samples * weight))
+            for dataset, weight in zip(datasets_list, weights, strict=False)
+        ]
 
-        # Combine datasets
-        combined = datasets.concatenate_datasets(
-            [evol_sampled, alpaca_sampled, python_sampled, custom_sampled]
-        )
+        # Combine and shuffle
+        combined = datasets.concatenate_datasets(sampled_datasets).shuffle(seed=42)
 
-        # Shuffle and split
-        combined = combined.shuffle(seed=42)
-
-        # 90% train, 10% validation
+        # Split 90% train, 10% validation
         train_size = int(0.9 * len(combined))
-        train_dataset = combined.select(range(train_size))
-        val_dataset = combined.select(range(train_size, len(combined)))
-
         dataset_dict = datasets.DatasetDict(
-            {"train": train_dataset, "validation": val_dataset}
+            {
+                "train": combined.select(range(train_size)),
+                "validation": combined.select(range(train_size, len(combined))),
+            }
         )
 
         print(
-            f"Final dataset sizes: Train={len(train_dataset)}, Validation={len(val_dataset)}"
+            f"Final dataset sizes: Train={len(dataset_dict['train'])}, Validation={len(dataset_dict['validation'])}"
         )
         return dataset_dict
 

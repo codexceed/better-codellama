@@ -1,24 +1,21 @@
 #!/usr/bin/env python3
 """Setup script for Weights & Biases experiment tracking."""
 
-import sys
-from pathlib import Path
+import json
+import pathlib
+
+import wandb
 
 
-def setup_wandb():
-    """Setup Weights & Biases for experiment tracking."""
+def setup_wandb() -> bool:
+    """Setup Weights & Biases for experiment tracking.
+
+    Returns:
+        bool: True if W&B is available and configured, False otherwise.
+    """
 
     print("🔧 Setting up Weights & Biases")
     print("=" * 40)
-
-    try:
-        import wandb
-    except ImportError:
-        print("❌ wandb not installed. Installing...")
-        import subprocess
-
-        subprocess.check_call([sys.executable, "-m", "pip", "install", "wandb"])
-        import wandb
 
     # Check if already logged in
     try:
@@ -33,7 +30,7 @@ def setup_wandb():
             print("✅ W&B connection verified")
             return True
 
-    except Exception:
+    except (AttributeError, ValueError, ImportError):
         print("🔐 Not logged in to W&B")
 
     print("\n📝 To use W&B experiment tracking:")
@@ -49,10 +46,10 @@ def setup_wandb():
             wandb.login()
             print("✅ W&B login successful!")
             return True
-        else:
-            print("⚠️  Training will continue without W&B tracking")
-            print("   (You can still login later with 'wandb login')")
-            return False
+
+        print("⚠️  Training will continue without W&B tracking")
+        print("   (You can still login later with 'wandb login')")
+        return False
 
     except (KeyboardInterrupt, EOFError):
         print("\n⚠️  Skipping W&B setup")
@@ -62,7 +59,7 @@ def setup_wandb():
 def create_wandb_config():
     """Create a default W&B configuration."""
 
-    project_root = Path(__file__).parent.parent
+    project_root = pathlib.Path(__file__).parent.parent
     wandb_dir = project_root / "wandb_config"
     wandb_dir.mkdir(exist_ok=True)
 
@@ -76,8 +73,6 @@ def create_wandb_config():
         "log_model": True,
     }
 
-    import json
-
     config_file = wandb_dir / "wandb_config.json"
     with open(config_file, "w", encoding="utf-8") as f:
         json.dump(config, f, indent=2)
@@ -86,8 +81,12 @@ def create_wandb_config():
     print("   You can customize this file if needed")
 
 
-def main():
-    """Main setup function."""
+def main() -> bool:
+    """Main setup function.
+
+    Returns:
+        bool: True if W&B setup was successful, False otherwise.
+    """
     print("Better CodeLlama - W&B Setup")
     print("=" * 30)
 

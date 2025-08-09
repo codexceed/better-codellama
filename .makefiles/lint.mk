@@ -1,5 +1,5 @@
 # linting.mk - Linting and code quality targets
-.PHONY: format lint lint-fix type-check pylint security lint-all check
+.PHONY: format lint lint-fix type-check pylint security lint-all check sort-imports
 
 # Format code with ruff
 format:
@@ -7,13 +7,19 @@ format:
 	ruff format
 	@echo "✅ Code formatting complete"
 
+# Sort imports with ruff
+sort-imports:
+	@echo "📚 Sorting imports with ruff..."
+	ruff check --select I --fix
+	@echo "✅ Import sorting complete"
+
 # Run ruff linter
 lint:
 	@echo "🔍 Running ruff linter..."
-	@echo "Checking src/ directory..."
-	@ruff check src/ || true
-	@echo "Checking scripts/ directory (warnings only)..."
-	@ruff check scripts/ --fix --exit-zero || true
+	@echo "Checking tuner/ directory..."
+	@ruff check tuner/ || true
+	@echo "Checking tuner/entrypoints/ directory..."
+	@ruff check tuner/entrypoints/ || true
 	@echo "✅ Linting complete"
 
 # Fix linting issues automatically
@@ -32,7 +38,7 @@ type-check:
 # Run pylint
 pylint:
 	@echo "🔍 Running pylint..."
-	pylint src/ scripts/
+	pylint tuner/
 	@echo "✅ Pylint complete"
 
 # Run bandit security scanner

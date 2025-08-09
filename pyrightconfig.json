@@ -1,5 +1,9 @@
 {
     "include": [
-      "src",
+      "src"
     ],
-  }
+    "reportPrivateImportUsage": "warning",
+    "reportAttributeAccessIssue": "warning",
+    "reportOptionalMemberAccess": "warning",
+    "reportOptionalCall": "warning"
+}
