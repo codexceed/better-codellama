@@ -1,6 +1,6 @@
 {
     "include": [
-      "src"
+      "tuner"
     ],
     "reportPrivateImportUsage": "warning",
     "reportAttributeAccessIssue": "warning",

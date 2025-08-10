@@ -41,7 +41,7 @@ dev = [
 ]
 
 [tool.bandit]
-exclude_dirs = ["tests", "tuner/entrypoints"]
+exclude_dirs = ["tests"]
 skips = ["B101"] # Skip assert_used test
 
 [tool.hatch.build.targets.wheel]

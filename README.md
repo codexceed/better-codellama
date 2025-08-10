@@ -116,7 +116,7 @@ make lint-all            # Complete quality check suite (format, lint, type-chec
 
 # Individual quality checks
 make format              # Auto-format code with ruff
-make lint                # Run ruff linter (src/ strict, scripts/ warnings only)
+make lint                # Run ruff linter (tuner/ strict, scripts/ warnings only)
 make lint-fix            # Auto-fix linting issues + format
 make type-check          # Static type analysis with pyright
 make pylint              # Additional linting with pylint

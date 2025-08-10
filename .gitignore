@@ -81,8 +81,7 @@ outputs/
 .ipynb_checkpoints/
 
 # Data
-data/raw/
-data/processed/
+data/
 *.csv
 *.json
 *.jsonl

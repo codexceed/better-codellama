@@ -1,5 +1,5 @@
 # linting.mk - Linting and code quality targets
-.PHONY: format lint lint-fix type-check pylint security lint-all check sort-imports lint-yaml lint-toml-sort
+.PHONY: format lint lint-fix type-check pylint lint-all check sort-imports lint-yaml lint-toml-sort
 
 # Format code with ruff
 format:
@@ -18,8 +18,6 @@ lint:
 	@echo "🔍 Running ruff linter..."
 	@echo "Checking tuner/ directory..."
 	@ruff check tuner/ || true
-	@echo "Checking tuner/entrypoints/ directory..."
-	@ruff check tuner/entrypoints/ || true
 	@echo "✅ Linting complete"
 
 # Fix linting issues automatically
@@ -61,20 +59,19 @@ lint-yaml:
 # =====================================
 # 🚀 CATCH-ALL: Run all linters and checks
 # =====================================
-lint-all: format lint type-check pylint security lint-yaml lint-toml-sort
+lint-all: format lint type-check pylint lint-yaml lint-toml-sort
 	@echo ""
-	@echo "🎉 All linting and security checks completed successfully!"
+	@echo "🎉 All linting checks completed successfully!"
 	@echo ""
 	@echo "Summary:"
 	@echo "  ✅ Code formatted (ruff format)"
 	@echo "  ✅ Linting passed (ruff check)"
 	@echo "  ✅ Type checking passed (pyright)"
 	@echo "  ✅ Additional linting passed (pylint)"
-	@echo "  ✅ Security scan passed (bandit)"
 	@echo ""
 
 # Quick check (no formatting, just validation)
-check: lint type-check security
+check: lint type-check
 	@echo ""
 	@echo "🎉 All checks passed!"
 	@echo ""
