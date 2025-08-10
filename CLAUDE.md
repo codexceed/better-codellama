@@ -105,6 +105,7 @@ make dev-requirements
 
 ### Training Commands
 
+```bash
 # Unified CLI interface (preferred method)
 python -m tuner preprocess                     # Preprocess datasets
 python -m tuner baseline                       # Baseline evaluation
@@ -114,14 +115,14 @@ python -m tuner train --phase 2               # Specialized SE training only
 python -m tuner evaluate --model checkpoints/phase1  # Run evaluation
 python -m tuner se-eval                        # Software engineering evaluation
 
-# Direct module execution (alternative method)
-python -m tuner.tasks.preprocess_data
-python -m tuner.tasks.baseline_eval
-python -m tuner.tasks.train_lora --config configs/codellama_lora.yaml
-python -m tuner.tasks.train_lora --phase 1    # General instruction tuning
-python -m tuner.tasks.train_lora --phase 2    # Specialized SE training
-python -m tuner.tasks.run_evaluation
-python -m tuner.tasks.eval_software_engineering
+# Make commands (alternative method)
+make preprocess           # Preprocess datasets
+make eval-baseline        # Baseline evaluation
+make train                # Complete two-phase training
+make train-p1             # Phase 1: General instruction tuning
+make train-p2             # Phase 2: Specialized SE training
+make eval-se              # Software engineering evaluation
+make eval-all             # Comprehensive evaluation
 ```
 
 ## Notes

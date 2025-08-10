@@ -92,7 +92,9 @@ make dev-requirements     # Install all dependencies including development tools
 ### Training Pipeline
 
 ```bash
+# Using make commands (recommended)
 make setup-wandb          # Configure experiment tracking
+make preprocess           # Preprocess datasets for training
 make train                # Complete two-phase LoRA training
 make train-p1             # Phase 1: General instruction tuning
 make train-p2             # Phase 2: Specialized SE training
@@ -101,9 +103,10 @@ make train-p2             # Phase 2: Specialized SE training
 ### Evaluation Pipeline
 
 ```bash
+# Using make commands (recommended)
 make eval-baseline        # HumanEval/MBPP baseline measurement
-make eval-se MODEL_PATH=./checkpoints/final_phase2    # SE evaluation
-make eval-all MODEL_PATH=./checkpoints/final_phase2   # Comprehensive evaluation
+make eval-se              # Software engineering evaluation
+make eval-all             # Comprehensive evaluation
 ```
 
 ### Development & Code Quality

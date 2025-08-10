@@ -6,33 +6,33 @@
 # Data preprocessing
 preprocess:
 	@echo "📊 Preprocessing datasets..."
-	python scripts/preprocess_data.py
+	python -m tuner preprocess
 
 # Training targets
 train:
 	@echo "🚀 Starting complete two-phase training..."
-	python scripts/run_training.py
+	python -m tuner train
 
 train-p1:
 	@echo "🚀 Starting Phase 1 training..."
-	python scripts/train_lora.py --phase 1
+	python -m tuner train --phase 1
 
 train-p2:
 	@echo "🚀 Starting Phase 2 training..."
-	python scripts/train_lora.py --phase 2
+	python -m tuner train --phase 2
 
 # Evaluation targets
 eval-baseline:
 	@echo "📊 Running baseline evaluation..."
-	python scripts/baseline_eval.py
+	python -m tuner baseline
 
 eval-se:
 	@echo "🎯 Running software engineering evaluation..."
-	@echo "Usage: make eval-se MODEL_PATH=./checkpoints/final_phase2"
+	python -m tuner se-eval
 
 eval-all:
 	@echo "📈 Running comprehensive evaluation..."
-	@echo "Usage: make eval-all MODEL_PATH=./checkpoints/final_phase2"
+	python -m tuner evaluate
 
 # Setup targets
 setup-wandb:
