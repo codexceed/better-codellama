@@ -103,6 +103,27 @@ make train-p1             # Phase 1: General instruction tuning
 make train-p2             # Phase 2: Specialized SE training
 ```
 
+#### Resuming Training from Checkpoints
+
+If training is interrupted, you can resume from the latest checkpoint:
+
+```bash
+# Resume training from a specific checkpoint
+python -m tuner train --resume_from_checkpoint checkpoints/phase1/checkpoint-2000
+
+# Resume with specific phase
+python -m tuner train --phase 1 --resume_from_checkpoint checkpoints/phase1/checkpoint-2000
+
+# Resume with custom config
+python -m tuner train --config configs/codellama_lora.yaml --resume_from_checkpoint checkpoints/phase1/checkpoint-2000
+```
+
+**Finding Checkpoints**: Training automatically saves checkpoints every 500 steps in the output directory:
+- Phase 1: `checkpoints/phase1/checkpoint-{step}/`
+- Phase 2: `checkpoints/phase2/checkpoint-{step}/`
+
+Each checkpoint contains all necessary files to resume training, including model weights, optimizer state, and training progress.
+
 ### Evaluation Pipeline
 
 ```bash

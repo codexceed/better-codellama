@@ -295,11 +295,14 @@ class CodeLlamaTrainer:
             dataset_text_field=None,  # Use None for pre-tokenized datasets
         )
 
-    def train_phase(self, phase: int = 1) -> None:
+    def train_phase(
+        self, phase: int = 1, resume_from_checkpoint: str | None = None
+    ) -> None:
         """Execute training for specified phase.
 
         Args:
             phase: Training phase (1 for general, 2 for specialized)
+            resume_from_checkpoint: Path to checkpoint to resume training from
 
         Raises:
             RuntimeError: If model, tokenizer, or training args are not set up
@@ -369,8 +372,7 @@ class CodeLlamaTrainer:
                 * self.training_args.gradient_accumulation_steps,
             )
 
-        trainer.train()  # type: ignore
-
+        trainer.train(resume_from_checkpoint=resume_from_checkpoint)  # pyright: ignore[reportCallIssue]
         # Save final model
         final_model_path = self.output_dir / f"final_phase{phase}"
         trainer.save_model(str(final_model_path))
@@ -382,8 +384,12 @@ class CodeLlamaTrainer:
         if wandb.api.api_key:
             wandb.finish()
 
-    def run_full_training(self) -> None:
-        """Execute complete two-phase training pipeline."""
+    def run_full_training(self, resume_from_checkpoint: str | None = None) -> None:
+        """Execute complete two-phase training pipeline.
+
+        Args:
+            resume_from_checkpoint: Path to checkpoint to resume training from
+        """
         LOGGER.info("🚀 Starting Better CodeLlama Fine-tuning Experiment")
         LOGGER.info("Base model: %s", self.model_name)
         LOGGER.info("Output directory: %s", self.output_dir)
@@ -393,7 +399,7 @@ class CodeLlamaTrainer:
         self.setup_lora_config()
 
         # Phase 1: General instruction tuning
-        self.train_phase(phase=1)
+        self.train_phase(phase=1, resume_from_checkpoint=resume_from_checkpoint)
 
         # Phase 2: Specialized software engineering training
         LOGGER.info("\n%s", "=" * 60)
@@ -438,6 +444,10 @@ def main():
         choices=[1, 2],
         help="Run specific phase only (default: run both phases)",
     )
+    parser.add_argument(
+        "--resume_from_checkpoint",
+        help="Path to checkpoint to resume training from",
+    )
 
     args = parser.parse_args()
 
@@ -453,10 +463,12 @@ def main():
         # Run specific phase only
         trainer.setup_model_and_tokenizer()
         trainer.setup_lora_config()
-        trainer.train_phase(args.phase)
+        trainer.train_phase(
+            args.phase, resume_from_checkpoint=args.resume_from_checkpoint
+        )
     else:
         # Run full two-phase training
-        trainer.run_full_training()
+        trainer.run_full_training(resume_from_checkpoint=args.resume_from_checkpoint)
 
 
 if __name__ == "__main__":

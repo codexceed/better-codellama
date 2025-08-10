@@ -62,6 +62,10 @@ Examples:
         choices=[1, 2],
         help="Run specific training phase (1=general, 2=specialized)",
     )
+    train_parser.add_argument(
+        "--resume_from_checkpoint",
+        help="Path to checkpoint to resume training from",
+    )
 
     # Evaluate command
     evaluate_parser = subparsers.add_parser("evaluate", help="Run model evaluation")
@@ -118,6 +122,8 @@ def run_train(args: argparse.Namespace) -> int:
             sys.argv.extend(["--config", args.config])
         if args.phase:
             sys.argv.extend(["--phase", str(args.phase)])
+        if args.resume_from_checkpoint:
+            sys.argv.extend(["--resume_from_checkpoint", args.resume_from_checkpoint])
         result = train_main()
         return result if result is not None else 0
     except (ImportError, RuntimeError) as e:
