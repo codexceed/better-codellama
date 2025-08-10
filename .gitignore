@@ -82,6 +82,7 @@ outputs/
 
 # Data
 data/
+!tuner/data
 *.csv
 *.json
 *.jsonl

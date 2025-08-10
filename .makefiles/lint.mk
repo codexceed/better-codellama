@@ -1,17 +1,11 @@
 # linting.mk - Linting and code quality targets
-.PHONY: format lint lint-fix type-check pylint lint-all check sort-imports lint-yaml lint-toml-sort
+.PHONY: format lint lint-fix type-check pylint lint-all check lint-yaml lint-toml-sort
 
 # Format code with ruff
 format:
 	@echo "🎨 Formatting code with ruff..."
 	ruff format
 	@echo "✅ Code formatting complete"
-
-# Sort imports with ruff
-sort-imports:
-	@echo "📚 Sorting imports with ruff..."
-	ruff check --select I --fix
-	@echo "✅ Import sorting complete"
 
 # Run ruff linter
 lint:
@@ -36,7 +30,7 @@ type-check:
 # Run pylint
 pylint:
 	@echo "🔍 Running pylint..."
-	pylint tuner/
+	pylint --rcfile=.pylintrc tuner/
 	@echo "✅ Pylint complete"
 
 # Run bandit security scanner
@@ -59,7 +53,7 @@ lint-yaml:
 # =====================================
 # 🚀 CATCH-ALL: Run all linters and checks
 # =====================================
-lint-all: format lint type-check pylint lint-yaml lint-toml-sort
+lint-all: format lint-fix lint type-check pylint lint-yaml lint-toml-sort
 	@echo ""
 	@echo "🎉 All linting checks completed successfully!"
 	@echo ""

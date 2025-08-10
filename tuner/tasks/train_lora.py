@@ -10,7 +10,6 @@ import argparse
 import datetime
 import logging
 import pathlib
-from typing import Any
 
 import datasets
 import peft
@@ -23,6 +22,7 @@ from peft import peft_model
 from peft.tuners import lora
 from peft.utils import other as peft_utils, peft_types
 
+from tuner import config_models
 from tuner.data import preprocessing
 
 LOGGER = logging.getLogger(__name__)
@@ -59,15 +59,15 @@ class CodeLlamaTrainer:
         self.lora_config: lora.LoraConfig | None = None
         self.training_args: trl.SFTConfig | None = None
 
-    def load_config(self) -> dict[str, Any]:
+    def load_config(self) -> config_models.CodeLlamaConfig:
         """Load LoRA configuration from YAML file.
 
         Returns:
-            Configuration dictionary
+            Validated configuration object
         """
         with open(self.config_file, encoding="utf-8") as f:
-            config = yaml.safe_load(f)
-        return config
+            config_dict = yaml.safe_load(f)
+        return config_models.CodeLlamaConfig(**config_dict)
 
     def setup_model_and_tokenizer(self) -> None:
         """Initialize model and tokenizer with quantization."""
@@ -113,15 +113,15 @@ class CodeLlamaTrainer:
     def setup_lora_config(self) -> None:
         """Configure LoRA parameters."""
         config = self.load_config()
-        lora_params = config["lora"]
+        lora_params = config.lora
 
         self.lora_config = lora.LoraConfig(
             task_type=peft_types.TaskType.CAUSAL_LM,
-            r=lora_params["rank"],
-            lora_alpha=lora_params["alpha"],
-            lora_dropout=lora_params["dropout"],
-            target_modules=lora_params["target_modules"],
-            bias="none",
+            r=lora_params.r,
+            lora_alpha=lora_params.lora_alpha,
+            lora_dropout=lora_params.lora_dropout,
+            target_modules=lora_params.target_modules,
+            bias=lora_params.bias,
         )
 
         # Apply LoRA to model
@@ -251,18 +251,16 @@ class CodeLlamaTrainer:
             phase: Training phase (1 or 2)
         """
         config = self.load_config()
-        training_params = config["training"]
+        training_params = config.training
 
         # Phase-specific parameters
         if phase == 1:
             num_train_epochs = 2
-            learning_rate = training_params["learning_rate"]
+            learning_rate = training_params.learning_rate
             output_subdir = "phase1"
         else:  # Phase 2
             num_train_epochs = 1
-            learning_rate = (
-                training_params["learning_rate"] * 0.5
-            )  # Lower LR for specialization
+            learning_rate = config.phase2.learning_rate
             output_subdir = "phase2"
 
         run_name = f"codellama-lora-phase{phase}-{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}"
@@ -270,18 +268,18 @@ class CodeLlamaTrainer:
         self.training_args = trl.SFTConfig(
             output_dir=str(self.output_dir / output_subdir),
             num_train_epochs=num_train_epochs,
-            per_device_train_batch_size=training_params["per_device_train_batch_size"],
-            per_device_eval_batch_size=training_params["per_device_eval_batch_size"],
-            gradient_accumulation_steps=training_params["gradient_accumulation_steps"],
+            per_device_train_batch_size=training_params.per_device_train_batch_size,
+            per_device_eval_batch_size=training_params.per_device_eval_batch_size,
+            gradient_accumulation_steps=training_params.gradient_accumulation_steps,
             learning_rate=learning_rate,
-            weight_decay=training_params["weight_decay"],
-            warmup_steps=training_params["warmup_steps"],
-            lr_scheduler_type=training_params["lr_scheduler_type"],
-            logging_steps=training_params["logging_steps"],
+            weight_decay=training_params.weight_decay,
+            warmup_ratio=training_params.warmup_ratio,
+            lr_scheduler_type=training_params.lr_scheduler_type,
+            logging_steps=training_params.logging_steps,
             eval_strategy="steps",
-            eval_steps=training_params["eval_steps"],
+            eval_steps=training_params.eval_steps,
             save_strategy="steps",
-            save_steps=training_params["save_steps"],
+            save_steps=training_params.save_steps,
             save_total_limit=3,
             load_best_model_at_end=True,
             metric_for_best_model="eval_loss",
@@ -292,6 +290,9 @@ class CodeLlamaTrainer:
             remove_unused_columns=False,
             report_to=["wandb"] if wandb.api.api_key else [],
             run_name=run_name,
+            # New SFTConfig specific parameters
+            max_seq_length=2048,
+            dataset_text_field=None,  # Use None for pre-tokenized datasets
         )
 
     def train_phase(self, phase: int = 1) -> None:
@@ -316,7 +317,7 @@ class CodeLlamaTrainer:
         # Initialize W&B if available
         if wandb.api.api_key and self.training_args and self.lora_config:
             wandb.init(
-                project="better-codellama",
+                project="better-codellama-python",
                 name=self.training_args.run_name,
                 config={
                     "phase": phase,
@@ -326,6 +327,7 @@ class CodeLlamaTrainer:
                     "train_dataset_size": len(train_dataset),
                     "eval_dataset_size": len(eval_dataset),
                 },
+                dir="wandb_run",
             )
 
         # Ensure required components are loaded
@@ -334,13 +336,20 @@ class CodeLlamaTrainer:
                 "Model, tokenizer, and training args must be set up first."
             )
 
-        # Create data collator
+        # Create data collator for pre-tokenized data
         data_collator = transformers.DataCollatorForLanguageModeling(
             tokenizer=self.tokenizer,
             mlm=False,  # Causal LM, not masked LM
         )
 
-        # Initialize trainer
+        # Remove text field from datasets since we have tokenized versions
+        # This prevents the excessive nesting error
+        columns_to_remove = ["text"] if "text" in train_dataset.features else []
+        if columns_to_remove:
+            train_dataset = train_dataset.remove_columns(columns_to_remove)
+            eval_dataset = eval_dataset.remove_columns(columns_to_remove)
+
+        # Initialize trainer with pre-tokenized datasets
         trainer = trl.SFTTrainer(
             model=self.model,
             train_dataset=train_dataset,
@@ -348,8 +357,6 @@ class CodeLlamaTrainer:
             args=self.training_args,
             data_collator=data_collator,
             tokenizer=self.tokenizer,
-            dataset_text_field="text",
-            max_seq_length=2048,
         )
 
         # Start training

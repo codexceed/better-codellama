@@ -37,7 +37,8 @@ dev = [
   "jupyter==1.0.0",
   "ipykernel==6.29.4",
   "pylint_google_style_guide_imports_enforcing==1.3.1",
-  "toml-sort==0.24.2"
+  "toml-sort==0.24.2",
+  "pyyaml~=6.0.2"
 ]
 
 [tool.bandit]
@@ -47,9 +48,24 @@ skips = ["B101"] # Skip assert_used test
 [tool.hatch.build.targets.wheel]
 packages = ["tuner"]
 
+[tool.isort]
+src_paths = ["tuner"]
+
 [tool.pyright]
 include = ["tuner", "tests"]
 exclude = ["**/__pycache__", ".venv", "checkpoints", "models"]
 pythonVersion = "3.12"
 typeCheckingMode = "basic"
 useLibraryCodeForTypes = true
+
+[tool.ruff]
+line-length = 80
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "N", "UP", "YTT", "S", "BLE", "FBT", "B", "A", "COM", "C4", "DTZ", "T10", "EXE", "ISC", "ICN", "G", "INP", "PIE", "T20", "PYI", "PT", "Q", "RSE", "RET", "SIM", "TID", "TCH", "ARG", "PTH", "ERA", "PD", "PGH", "PL", "TRY", "FLY", "NPY", "PERF", "RUF"]
+# Ignore specific rules for Pydantic validators
+ignore = ["N805"] # First argument of method should be named 'self' (Pydantic validators use 'cls')
+
+[tool.ruff.lint.per-file-ignores]
+"tuner/config_models.py" = ["N805"] # Allow cls argument in Pydantic validators

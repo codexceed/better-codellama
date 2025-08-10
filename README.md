@@ -92,6 +92,9 @@ make dev-requirements     # Install all dependencies including development tools
 ### Training Pipeline
 
 ```bash
+# Pre-training validation (recommended before long runs)
+python scripts/sanity_check.py          # Validate training setup quickly
+
 # Using make commands (recommended)
 make setup-wandb          # Configure experiment tracking
 make preprocess           # Preprocess datasets for training

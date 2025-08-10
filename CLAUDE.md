@@ -106,6 +106,9 @@ make dev-requirements
 ### Training Commands
 
 ```bash
+# Pre-training validation (run before expensive training)
+python scripts/sanity_check.py                # Validate entire training setup quickly
+
 # Unified CLI interface (preferred method)
 python -m tuner preprocess                     # Preprocess datasets
 python -m tuner baseline                       # Baseline evaluation

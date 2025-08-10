@@ -193,7 +193,15 @@ class DatasetPreprocessor:
     def _sample_dataset(
         self, dataset: datasets.Dataset, target_samples: int
     ) -> datasets.Dataset:
-        """Sample a dataset to target size."""
+        """Sample a dataset to target size.
+
+        Args:
+            dataset: Dataset to sample from.
+            target_samples: Number of data points to sample.
+
+        Returns:
+            Subset sampled from the dataset.
+        """
         actual_samples = min(target_samples, len(dataset))
         if actual_samples == len(dataset):
             return dataset
@@ -230,7 +238,7 @@ class DatasetPreprocessor:
         # Sample all datasets
         sampled_datasets = [
             self._sample_dataset(dataset, int(total_samples * weight))
-            for dataset, weight in zip(datasets_list, weights, strict=False)
+            for dataset, weight in zip(datasets_list, weights, strict=True)
         ]
 
         # Combine and shuffle
