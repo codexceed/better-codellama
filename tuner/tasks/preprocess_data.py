@@ -55,23 +55,10 @@ def main():  # pylint: disable=too-many-locals,too-many-statements
             custom_weight=0.03,  # 3% Custom SE examples
         )
 
-        # Filter by length BEFORE tokenization
-        LOGGER.info("🔍 Filtering datasets by length...")
-        filtered_dict = {
-            "train": processor.filter_by_length(dataset_dict["train"]),
-            "validation": processor.filter_by_length(dataset_dict["validation"]),
-        }
-
-        LOGGER.info(
-            "After filtering - Train: %d, Val: %d",
-            len(filtered_dict["train"]),
-            len(filtered_dict["validation"]),
-        )
-
-        # Apply tokenization
+        # Apply tokenization BEFORE filtering
         LOGGER.info("🔤 Tokenizing datasets...")
         tokenized_dict = {}
-        for split_name, split_data in filtered_dict.items():
+        for split_name, split_data in dataset_dict.items():
             LOGGER.info("  Tokenizing %s split...", split_name)
             tokenized_dict[split_name] = split_data.map(
                 processor.tokenize_function,
@@ -80,8 +67,21 @@ def main():  # pylint: disable=too-many-locals,too-many-statements
                 desc=f"Tokenizing {split_name}",
             )
 
+        # Filter by length AFTER tokenization
+        LOGGER.info("🔍 Filtering datasets by token length...")
+        filtered_dict = {
+            "train": processor.filter_by_length(tokenized_dict["train"]),
+            "validation": processor.filter_by_length(tokenized_dict["validation"]),
+        }
+
+        LOGGER.info(
+            "After filtering - Train: %d, Val: %d",
+            len(filtered_dict["train"]),
+            len(filtered_dict["validation"]),
+        )
+
         # Convert back to DatasetDict
-        final_dataset_dict = datasets.DatasetDict(tokenized_dict)
+        final_dataset_dict = datasets.DatasetDict(filtered_dict)
 
         # Save main processed datasets
         LOGGER.info("💾 Saving processed datasets...")
@@ -92,18 +92,20 @@ def main():  # pylint: disable=too-many-locals,too-many-statements
         phase2_dataset = processor.create_phase2_dataset(dataset_dict["train"])
         LOGGER.info("Phase 2 candidates: %d", len(phase2_dataset))
 
-        phase2_filtered = processor.filter_by_length(phase2_dataset)
-        LOGGER.info("Phase 2 after filtering: %d", len(phase2_filtered))
-
-        phase2_tokenized = phase2_filtered.map(
+        # Tokenize Phase 2 dataset first
+        phase2_tokenized = phase2_dataset.map(
             processor.tokenize_function,
             batched=True,
             remove_columns=["dataset_source", "length"],
             desc="Tokenizing Phase 2",
         )
 
+        # Then filter by token length
+        phase2_filtered = processor.filter_by_length(phase2_tokenized)
+        LOGGER.info("Phase 2 after filtering: %d", len(phase2_filtered))
+
         # Save Phase 2 dataset
-        phase2_tokenized.save_to_disk(str(output_dir / "phase2_dataset"))
+        phase2_filtered.save_to_disk(str(output_dir / "phase2_dataset"))
 
         # Print final statistics
         elapsed_time = time.time() - start_time
@@ -118,7 +120,7 @@ def main():  # pylint: disable=too-many-locals,too-many-statements
             "  Main Validation Dataset: %d examples",
             len(final_dataset_dict["validation"]),
         )
-        LOGGER.info("  Phase 2 Specialized Dataset: %d examples", len(phase2_tokenized))
+        LOGGER.info("  Phase 2 Specialized Dataset: %d examples", len(phase2_filtered))
 
         # Load and display statistics file
         stats_file = output_dir / "dataset_stats.json"

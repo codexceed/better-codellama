@@ -298,12 +298,11 @@ class DatasetPreprocessor:
             Returns:
                 True if example is within length bounds, False otherwise
             """
-            # Use character length as a proxy if we don't have tokenized yet
-            if "text" in example:
-                tokens = self.tokenizer(example["text"], return_length=True)
-                return min_length <= tokens["length"][0] <= max_length
-            # Already tokenized, use input_ids length
-            return min_length <= len(example["input_ids"]) <= max_length
+            if "input_ids" in example:
+                return min_length <= len(example["input_ids"]) <= max_length
+
+            tokens = self.tokenizer(example["text"], return_length=True)
+            return min_length <= tokens["length"][0] <= max_length
 
         return dataset.filter(length_filter)
 
@@ -377,52 +376,3 @@ class DatasetPreprocessor:
 
         with open(output_dir / "dataset_stats.json", "w", encoding="utf-8") as f:
             json.dump(stats, f, indent=2)
-
-
-def main():
-    """Main preprocessing function."""
-    data_dir = pathlib.Path("./data")
-    output_dir = pathlib.Path("./data/processed")
-
-    processor = DatasetPreprocessor(data_dir)
-
-    # Create combined dataset
-    dataset_dict = processor.combine_datasets()
-
-    # Filter by length BEFORE tokenization
-    filtered_dict = datasets.DatasetDict(
-        {
-            "train": processor.filter_by_length(dataset_dict["train"]),
-            "validation": processor.filter_by_length(dataset_dict["validation"]),
-        }
-    )
-
-    # Apply tokenization after filtering
-    tokenized_dict = filtered_dict.map(
-        processor.tokenize_function,
-        batched=True,
-        remove_columns=["dataset_source", "length"],  # Keep 'text' for now
-    )
-
-    # Save processed datasets
-    processor.save_datasets(tokenized_dict, output_dir)
-
-    # Create Phase 2 dataset
-    phase2_dataset = processor.create_phase2_dataset(dataset_dict["train"])
-    phase2_filtered = processor.filter_by_length(phase2_dataset)
-    phase2_tokenized = phase2_filtered.map(
-        processor.tokenize_function,
-        batched=True,
-        remove_columns=["dataset_source", "length"],
-    )
-
-    # Save Phase 2 dataset
-    phase2_tokenized.save_to_disk(str(output_dir / "phase2_dataset"))
-
-    print("Dataset preprocessing completed successfully!")
-    print(f"Output directory: {output_dir}")
-    print(f"Phase 2 dataset size: {len(phase2_dataset)}")
-
-
-if __name__ == "__main__":
-    main()
