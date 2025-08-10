@@ -85,9 +85,9 @@ def run_preprocess(_args: argparse.Namespace) -> int:
     LOGGER.info("Starting data preprocessing")
 
     try:
-        import tuner.entrypoints.preprocess_data
+        import tuner.tasks.preprocess_data
 
-        preprocess_main = tuner.entrypoints.preprocess_data.main
+        preprocess_main = tuner.tasks.preprocess_data.main
 
         result = preprocess_main()
         return result if result is not None else 0
@@ -108,9 +108,9 @@ def run_train(args: argparse.Namespace) -> int:
     LOGGER.info("Starting training")
 
     try:
-        import tuner.entrypoints.train_lora
+        import tuner.tasks.train_lora
 
-        train_main = tuner.entrypoints.train_lora.main
+        train_main = tuner.tasks.train_lora.main
 
         # Pass arguments to training function
         sys.argv = ["train_lora"]
@@ -137,9 +137,9 @@ def run_evaluate(args: argparse.Namespace) -> int:
     LOGGER.info("Starting evaluation")
 
     try:
-        import tuner.entrypoints.run_evaluation
+        import tuner.tasks.run_evaluation
 
-        eval_main = tuner.entrypoints.run_evaluation.main
+        eval_main = tuner.tasks.run_evaluation.main
 
         if args.model:
             sys.argv = ["run_evaluation", "--model", args.model]
@@ -161,9 +161,9 @@ def run_baseline(_args: argparse.Namespace) -> int:
     LOGGER.info("Starting baseline evaluation")
 
     try:
-        import tuner.entrypoints.baseline_eval
+        import tuner.tasks.baseline_eval
 
-        baseline_main = tuner.entrypoints.baseline_eval.main
+        baseline_main = tuner.tasks.baseline_eval.main
 
         result = baseline_main()
         return result if result is not None else 0
@@ -181,9 +181,9 @@ def run_se_eval(_args: argparse.Namespace) -> int:
     LOGGER.info("Starting software engineering evaluation")
 
     try:
-        import tuner.entrypoints.eval_software_engineering
+        import tuner.tasks.eval_software_engineering
 
-        se_main = tuner.entrypoints.eval_software_engineering.main
+        se_main = tuner.tasks.eval_software_engineering.main
 
         result = se_main()
         return result if result is not None else 0
