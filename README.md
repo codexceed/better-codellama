@@ -108,7 +108,10 @@ make train-p2             # Phase 2: Specialized SE training
 If training is interrupted, you can resume from the latest checkpoint:
 
 ```bash
-# Resume training from a specific checkpoint
+# Using make command (recommended)
+make train-resume CHECKPOINT=checkpoints/phase1/checkpoint-2000
+
+# Using CLI directly
 python -m tuner train --resume_from_checkpoint checkpoints/phase1/checkpoint-2000
 
 # Resume with specific phase

@@ -1,7 +1,7 @@
 # Better CodeLlama Project - Training and Evaluation Targets
 # This file contains all training and evaluation related make targets
 
-.PHONY: preprocess train train-p1 train-p2 eval-baseline eval-se eval-all setup-wandb
+.PHONY: preprocess train train-p1 train-p2 train-resume eval-baseline eval-se eval-all setup-wandb
 
 # Data preprocessing
 preprocess:
@@ -20,6 +20,16 @@ train-p1:
 train-p2:
 	@echo "🚀 Starting Phase 2 training..."
 	python -m tuner train --phase 2
+
+# Resume training from checkpoint
+train-resume:
+	@if [ -z "$(CHECKPOINT)" ]; then \
+		echo "❌ Error: CHECKPOINT variable is required"; \
+		echo "Usage: make train-resume CHECKPOINT=checkpoints/phase1/checkpoint-2000"; \
+		exit 1; \
+	fi
+	@echo "🔄 Resuming training from checkpoint: $(CHECKPOINT)"
+	python -m tuner train --resume_from_checkpoint $(CHECKPOINT)
 
 # Evaluation targets
 eval-baseline:

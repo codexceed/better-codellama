@@ -22,6 +22,7 @@ help:
 	@echo "  make train       - Run complete two-phase LoRA training"
 	@echo "  make train-p1    - Run Phase 1 training only"
 	@echo "  make train-p2    - Run Phase 2 training only"
+	@echo "  make train-resume CHECKPOINT=path - Resume training from checkpoint"
 	@echo ""
 	@echo "🎯 Evaluation:"
 	@echo "  make eval-baseline    - Run baseline HumanEval/MBPP evaluation"
