@@ -8,6 +8,7 @@ Implements two-phase training approach:
 
 import argparse
 import datetime
+import logging
 import pathlib
 from typing import Any
 
@@ -23,6 +24,8 @@ from peft.tuners import lora
 from peft.utils import other as peft_utils, peft_types
 
 from tuner.data import preprocessing
+
+LOGGER = logging.getLogger(__name__)
 
 
 class CodeLlamaTrainer:
@@ -68,7 +71,7 @@ class CodeLlamaTrainer:
 
     def setup_model_and_tokenizer(self) -> None:
         """Initialize model and tokenizer with quantization."""
-        print("Setting up model and tokenizer...")
+        LOGGER.info("Setting up model and tokenizer...")
 
         # Configure 4-bit quantization
         bnb_config = transformers.BitsAndBytesConfig(
@@ -103,9 +106,9 @@ class CodeLlamaTrainer:
         assert self.model is not None, "Model should be loaded at this point"
         self.model = peft_utils.prepare_model_for_kbit_training(self.model)
 
-        print(f"Model loaded: {self.model_name}")
-        print(f"Model device: {getattr(self.model, 'device', 'unknown')}")
-        print(f"Model dtype: {getattr(self.model, 'dtype', 'unknown')}")
+        LOGGER.info("Model loaded: %s", self.model_name)
+        LOGGER.info("Model device: %s", getattr(self.model, "device", "unknown"))
+        LOGGER.info("Model dtype: %s", getattr(self.model, "dtype", "unknown"))
 
     def setup_lora_config(self) -> None:
         """Configure LoRA parameters."""
@@ -131,14 +134,17 @@ class CodeLlamaTrainer:
             self.model = peft.get_peft_model(self.model, self.lora_config)  # type: ignore
 
         # Print trainable parameters
+        assert self.model is not None  # Type narrowing for type checker
         trainable_params = sum(
             p.numel() for p in self.model.parameters() if p.requires_grad
         )
         total_params = sum(p.numel() for p in self.model.parameters())
 
-        print(f"Trainable parameters: {trainable_params:,}")
-        print(f"Total parameters: {total_params:,}")
-        print(f"Trainable percentage: {100 * trainable_params / total_params:.2f}%")
+        LOGGER.info("Trainable parameters: %s", f"{trainable_params:,}")
+        LOGGER.info("Total parameters: %s", f"{total_params:,}")
+        LOGGER.info(
+            "Trainable percentage: %.2f%%", 100 * trainable_params / total_params
+        )
 
     def load_datasets(
         self, phase: int = 1
@@ -151,13 +157,13 @@ class CodeLlamaTrainer:
         Returns:
             Tuple of (train_dataset, eval_dataset)
         """
-        print(f"Loading datasets for Phase {phase}...")
+        LOGGER.info("Loading datasets for Phase %d...", phase)
 
         if phase == 1:
             # Load main processed dataset
             dataset_path = self.data_dir / "processed" / "combined_dataset"
             if not dataset_path.exists():
-                print("Processed dataset not found. Running preprocessing...")
+                LOGGER.info("Processed dataset not found. Running preprocessing...")
                 self._preprocess_datasets()
 
             dataset_dict = datasets.load_from_disk(str(dataset_path))
@@ -168,7 +174,7 @@ class CodeLlamaTrainer:
             # Load specialized dataset
             phase2_path = self.data_dir / "processed" / "phase2_dataset"
             if not phase2_path.exists():
-                print("Phase 2 dataset not found. Running preprocessing...")
+                LOGGER.info("Phase 2 dataset not found. Running preprocessing...")
                 self._preprocess_datasets()
 
             phase2_dataset = datasets.load_from_disk(str(phase2_path))
@@ -194,14 +200,14 @@ class CodeLlamaTrainer:
                 "eval_dataset must be a Dataset"
             )
 
-        print(f"Train dataset size: {len(train_dataset)}")
-        print(f"Eval dataset size: {len(eval_dataset)}")
+        LOGGER.info("Train dataset size: %d", len(train_dataset))
+        LOGGER.info("Eval dataset size: %d", len(eval_dataset))
 
         return train_dataset, eval_dataset  # type: ignore
 
     def _preprocess_datasets(self) -> None:
         """Run dataset preprocessing if needed."""
-        print("Preprocessing datasets...")
+        LOGGER.info("Preprocessing datasets...")
         processor = preprocessing.DatasetPreprocessor(self.data_dir)
 
         # Create combined dataset
@@ -272,7 +278,7 @@ class CodeLlamaTrainer:
             warmup_steps=training_params["warmup_steps"],
             lr_scheduler_type=training_params["lr_scheduler_type"],
             logging_steps=training_params["logging_steps"],
-            evaluation_strategy="steps",
+            eval_strategy="steps",
             eval_steps=training_params["eval_steps"],
             save_strategy="steps",
             save_steps=training_params["save_steps"],
@@ -297,9 +303,9 @@ class CodeLlamaTrainer:
         Raises:
             RuntimeError: If model, tokenizer, or training args are not set up
         """
-        print(f"\n{'=' * 60}")
-        print(f"STARTING PHASE {phase} TRAINING")
-        print(f"{'=' * 60}")
+        LOGGER.info("\n%s", "=" * 60)
+        LOGGER.info("STARTING PHASE %d TRAINING", phase)
+        LOGGER.info("%s", "=" * 60)
 
         # Load datasets for this phase
         train_dataset, eval_dataset = self.load_datasets(phase)
@@ -347,11 +353,13 @@ class CodeLlamaTrainer:
         )
 
         # Start training
-        print(f"Starting Phase {phase} training...")
+        LOGGER.info("Starting Phase %d training...", phase)
         if self.training_args:
-            print(f"Training for {self.training_args.num_train_epochs} epochs")
-            print(
-                f"Effective batch size: {self.training_args.per_device_train_batch_size * self.training_args.gradient_accumulation_steps}"
+            LOGGER.info("Training for %d epochs", self.training_args.num_train_epochs)
+            LOGGER.info(
+                "Effective batch size: %d",
+                self.training_args.per_device_train_batch_size
+                * self.training_args.gradient_accumulation_steps,
             )
 
         trainer.train()  # type: ignore
@@ -360,8 +368,8 @@ class CodeLlamaTrainer:
         final_model_path = self.output_dir / f"final_phase{phase}"
         trainer.save_model(str(final_model_path))
 
-        print(f"Phase {phase} training completed!")
-        print(f"Model saved to: {final_model_path}")
+        LOGGER.info("Phase %d training completed!", phase)
+        LOGGER.info("Model saved to: %s", final_model_path)
 
         # Close W&B run
         if wandb.api.api_key:
@@ -369,9 +377,9 @@ class CodeLlamaTrainer:
 
     def run_full_training(self) -> None:
         """Execute complete two-phase training pipeline."""
-        print("🚀 Starting Better CodeLlama Fine-tuning Experiment")
-        print(f"Base model: {self.model_name}")
-        print(f"Output directory: {self.output_dir}")
+        LOGGER.info("🚀 Starting Better CodeLlama Fine-tuning Experiment")
+        LOGGER.info("Base model: %s", self.model_name)
+        LOGGER.info("Output directory: %s", self.output_dir)
 
         # Setup model components
         self.setup_model_and_tokenizer()
@@ -381,23 +389,23 @@ class CodeLlamaTrainer:
         self.train_phase(phase=1)
 
         # Phase 2: Specialized software engineering training
-        print("\n" + "=" * 60)
-        print("TRANSITIONING TO PHASE 2")
-        print("=" * 60)
+        LOGGER.info("\n%s", "=" * 60)
+        LOGGER.info("TRANSITIONING TO PHASE 2")
+        LOGGER.info("%s", "=" * 60)
 
         # For Phase 2, we continue from Phase 1 checkpoint
         phase1_final = self.output_dir / "final_phase1"
         if phase1_final.exists():
-            print("Loading Phase 1 final model for Phase 2...")
+            LOGGER.info("Loading Phase 1 final model for Phase 2...")
             # The model already has LoRA applied, just load the checkpoint
             # This maintains the learned weights from Phase 1
 
         self.train_phase(phase=2)
 
-        print("\n🎉 TRAINING COMPLETED!")
-        print("Final models available:")
-        print(f"  - Phase 1: {self.output_dir / 'final_phase1'}")
-        print(f"  - Phase 2: {self.output_dir / 'final_phase2'}")
+        LOGGER.info("\n🎉 TRAINING COMPLETED!")
+        LOGGER.info("Final models available:")
+        LOGGER.info("  - Phase 1: %s", self.output_dir / "final_phase1")
+        LOGGER.info("  - Phase 2: %s", self.output_dir / "final_phase2")
 
 
 def main():

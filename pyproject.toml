@@ -19,14 +19,13 @@ dependencies = [
   "peft~=0.17.0",
   "bitsandbytes~=0.46.1",
   "trl~=0.9.4",
-  "lm-eval~=0.4.9.1",
+  "lm-eval[wandb]~=0.4.9.1",
   "wandb~=0.17.5",
   "scikit-learn~=1.7.1",
   "matplotlib~=3.9.0",
   "seaborn~=0.13.2",
   "tqdm~=4.67.1",
-  "pandas~=2.2.2",
-  "pyarrow~=16.1.0"
+  "pandas~=2.2.2"
 ]
 
 [project.optional-dependencies]

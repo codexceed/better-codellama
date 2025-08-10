@@ -5,9 +5,12 @@ Measures performance on HumanEval and MBPP benchmarks before fine-tuning.
 
 import datetime
 import json
+import logging
 import pathlib
 import subprocess
 import sys
+
+LOGGER = logging.getLogger(__name__)
 
 
 def run_lm_eval(
@@ -39,7 +42,7 @@ def run_lm_eval(
         "--log_samples",
     ]
 
-    print(f"Running command: {' '.join(cmd)}")
+    LOGGER.info("Running command: %s", " ".join(cmd))
 
     try:
         result = subprocess.run(
@@ -47,21 +50,21 @@ def run_lm_eval(
         )
 
         if result.returncode != 0:
-            print(f"Error running lm_eval: {result.stderr}")
+            LOGGER.error("Error running lm_eval: %s", result.stderr)
             return None
 
-        print("lm_eval completed successfully")
-        print(f"Output: {result.stdout}")
+        LOGGER.info("lm_eval completed successfully")
+        LOGGER.debug("Output: %s", result.stdout)
 
         # Load and return results
         with open(output_path, encoding="utf-8") as f:
             return json.load(f)
 
     except subprocess.TimeoutExpired:
-        print("lm_eval timed out after 1 hour")
+        LOGGER.error("lm_eval timed out after 1 hour")
         return None
     except (OSError, json.JSONDecodeError) as e:
-        print(f"Error running lm_eval: {e}")
+        LOGGER.error("Error running lm_eval: %s", e)
         return None
 
 
@@ -74,17 +77,16 @@ def main():
 
     timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
 
-    print("=" * 60)
-    print("CodeLlama 7B Python - Baseline Evaluation")
-    print("=" * 60)
-    print(f"Model: {model_path}")
-    print(f"Timestamp: {timestamp}")
-    print()
+    LOGGER.info("=" * 60)
+    LOGGER.info("CodeLlama 7B Python - Baseline Evaluation")
+    LOGGER.info("=" * 60)
+    LOGGER.info("Model: %s", model_path)
+    LOGGER.info("Timestamp: %s", timestamp)
 
     # Check if model exists
     if not pathlib.Path(model_path).exists():
-        print(f"Error: Model path {model_path} does not exist")
-        print("Make sure the model is downloaded correctly")
+        LOGGER.error("Error: Model path %s does not exist", model_path)
+        LOGGER.error("Make sure the model is downloaded correctly")
         sys.exit(1)
 
     # Evaluation tasks and their configurations
@@ -104,9 +106,9 @@ def main():
     all_results = {}
 
     for task_config in eval_tasks:
-        print(f"\n{'-' * 40}")
-        print(f"Running {task_config['description']}")
-        print(f"{'-' * 40}")
+        LOGGER.info("\n%s", "-" * 40)
+        LOGGER.info("Running %s", task_config["description"])
+        LOGGER.info("%s", "-" * 40)
 
         output_file = results_dir / f"baseline_{task_config['name']}_{timestamp}.json"
 
@@ -125,16 +127,16 @@ def main():
                 pass_at_1 = (
                     results.get("results", {}).get("humaneval", {}).get("pass@1", "N/A")
                 )
-                print(f"HumanEval Pass@1: {pass_at_1}")
+                LOGGER.info("HumanEval Pass@1: %s", pass_at_1)
 
             elif task_config["name"] == "mbpp":
                 pass_at_1 = (
                     results.get("results", {}).get("mbpp", {}).get("pass@1", "N/A")
                 )
-                print(f"MBPP Pass@1: {pass_at_1}")
+                LOGGER.info("MBPP Pass@1: %s", pass_at_1)
 
         else:
-            print(f"Failed to evaluate {task_config['name']}")
+            LOGGER.error("Failed to evaluate %s", task_config["name"])
             all_results[task_config["name"]] = {"error": "Evaluation failed"}
 
     # Save combined results
@@ -154,22 +156,22 @@ def main():
     with open(summary_file, "w", encoding="utf-8") as f:
         json.dump(summary, f, indent=2)
 
-    print(f"\n{'=' * 60}")
-    print("BASELINE EVALUATION SUMMARY")
-    print(f"{'=' * 60}")
+    LOGGER.info("\n%s", "=" * 60)
+    LOGGER.info("BASELINE EVALUATION SUMMARY")
+    LOGGER.info("%s", "=" * 60)
 
     for task_name, task_results in all_results.items():
         if "error" in task_results:
-            print(f"{task_name.upper()}: FAILED - {task_results['error']}")
+            LOGGER.error("%s: FAILED - %s", task_name.upper(), task_results["error"])
         else:
             task_data = task_results.get("results", {}).get(task_name, {})
             pass_at_1 = task_data.get("pass@1", "N/A")
-            print(f"{task_name.upper()} Pass@1: {pass_at_1}")
+            LOGGER.info("%s Pass@1: %s", task_name.upper(), pass_at_1)
 
-    print(f"\nDetailed results saved to: {summary_file}")
-    print("\nTarget improvements for fine-tuning:")
-    print("- HumanEval Pass@1: 35%+ (from ~29% baseline)")
-    print("- MBPP Pass@1: 45%+ (from ~38% baseline)")
+    LOGGER.info("\nDetailed results saved to: %s", summary_file)
+    LOGGER.info("\nTarget improvements for fine-tuning:")
+    LOGGER.info("- HumanEval Pass@1: 35%+ (from ~29% baseline)")
+    LOGGER.info("- MBPP Pass@1: 45%+ (from ~38% baseline)")
 
 
 if __name__ == "__main__":

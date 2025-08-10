@@ -4,12 +4,15 @@ Handles the 4 primary datasets and formats them for instruction tuning.
 """
 
 import json
+import logging
 import pathlib
 from typing import Any
 
 import datasets
 import pandas as pd
 import transformers
+
+LOGGER = logging.getLogger(__name__)
 
 
 def create_training_prompt(

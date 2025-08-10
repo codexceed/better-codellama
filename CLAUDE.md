@@ -73,7 +73,6 @@ tuner/                    # Core implementation package
     ├── preprocess_data.py        # Dataset preprocessing script
     ├── run_evaluation.py         # Evaluation runner
     ├── run_training.py           # Training runner
-    ├── setup_wandb.py            # W&B experiment tracking setup
     └── train_lora.py             # LoRA training implementation
 
 configs/                  # Training configurations
@@ -99,9 +98,6 @@ make dev-requirements
 ```
 
 ### Training Commands
-```bash
-# Setup Weights & Biases tracking (optional)
-python -m tuner.entrypoints.setup_wandb
 
 # Preprocess datasets
 python -m tuner.entrypoints.preprocess_data

@@ -4,10 +4,13 @@
 This script handles environment setup and launches the main training.
 """
 
+import logging
 import os
 import pathlib
 import subprocess
 import sys
+
+LOGGER = logging.getLogger(__name__)
 
 
 def setup_environment():
@@ -22,12 +25,13 @@ def setup_environment():
     # Set tokenizers parallelism to avoid warnings
     os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
-    print("Environment setup complete:")
-    print(
-        f"  CUDA_VISIBLE_DEVICES: {os.environ.get('CUDA_VISIBLE_DEVICES', 'Not set')}"
+    LOGGER.info("Environment setup complete:")
+    LOGGER.info(
+        "  CUDA_VISIBLE_DEVICES: %s", os.environ.get("CUDA_VISIBLE_DEVICES", "Not set")
     )
-    print(
-        f"  PYTORCH_CUDA_ALLOC_CONF: {os.environ.get('PYTORCH_CUDA_ALLOC_CONF', 'Not set')}"
+    LOGGER.info(
+        "  PYTORCH_CUDA_ALLOC_CONF: %s",
+        os.environ.get("PYTORCH_CUDA_ALLOC_CONF", "Not set"),
     )
 
 
@@ -42,13 +46,15 @@ def check_data_and_model() -> bool:
     # Check model
     model_path = project_root / "models" / "codellama-7b-python"
     if not model_path.exists():
-        print("❌ Model not found. Please download CodeLlama-7b-Python-hf first.")
+        LOGGER.error(
+            "❌ Model not found. Please download CodeLlama-7b-Python-hf first."
+        )
         return False
 
     # Check config
     config_path = project_root / "configs" / "codellama_lora.yaml"
     if not config_path.exists():
-        print("❌ Configuration file not found.")
+        LOGGER.error("❌ Configuration file not found.")
         return False
 
     # Check if data exists
@@ -65,11 +71,11 @@ def check_data_and_model() -> bool:
             missing_datasets.append(dataset)
 
     if missing_datasets:
-        print(f"❌ Missing datasets: {missing_datasets}")
-        print("Please download required datasets first.")
+        LOGGER.error("❌ Missing datasets: %s", missing_datasets)
+        LOGGER.error("Please download required datasets first.")
         return False
 
-    print("✅ Data and model files verified")
+    LOGGER.info("✅ Data and model files verified")
     return True
 
 
@@ -77,31 +83,31 @@ def launch_training():
     """Launch the training script."""
     script_path = pathlib.Path(__file__).parent / "train_lora.py"
 
-    print("\n" + "=" * 60)
-    print("🚀 LAUNCHING CODELLAMA LORA TRAINING")
-    print("=" * 60)
-    print(f"Training script: {script_path}")
-    print("Starting two-phase training pipeline...")
-    print("=" * 60)
+    LOGGER.info("\n%s", "=" * 60)
+    LOGGER.info("🚀 LAUNCHING CODELLAMA LORA TRAINING")
+    LOGGER.info("=" * 60)
+    LOGGER.info("Training script: %s", script_path)
+    LOGGER.info("Starting two-phase training pipeline...")
+    LOGGER.info("=" * 60)
 
     # Execute training script
     try:
         subprocess.run([sys.executable, str(script_path)], check=True)
 
-        print("\n🎉 TRAINING COMPLETED SUCCESSFULLY!")
+        LOGGER.info("\n🎉 TRAINING COMPLETED SUCCESSFULLY!")
 
     except subprocess.CalledProcessError as e:
-        print(f"\n❌ Training failed with exit code: {e.returncode}")
+        LOGGER.error("\n❌ Training failed with exit code: %s", e.returncode)
         sys.exit(e.returncode)
     except KeyboardInterrupt:
-        print("\n⏹️ Training interrupted by user")
+        LOGGER.warning("\n⏹️ Training interrupted by user")
         sys.exit(1)
 
 
 def main():
     """Main launcher function."""
-    print("Better CodeLlama Fine-tuning - Training Launcher")
-    print("=" * 50)
+    LOGGER.info("Better CodeLlama Fine-tuning - Training Launcher")
+    LOGGER.info("=" * 50)
 
     # Setup environment
     setup_environment()
