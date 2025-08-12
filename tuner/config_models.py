@@ -134,20 +134,6 @@ class Phase2Config(pydantic.BaseModel):
         }
     )
 
-    @pydantic.validator("learning_rate", pre=True)
-    def parse_learning_rate(cls, v: Any) -> float:  # noqa: N805 # pylint: disable=no-self-argument
-        """Parse learning rate from string or float.
-
-        Args:
-            v: The input value (string or float).
-
-        Returns:
-            The parsed learning rate as a float.
-        """
-        if isinstance(v, str):
-            return float(v)
-        return v
-
 
 class EvaluationConfig(pydantic.BaseModel):
     """Evaluation configuration."""

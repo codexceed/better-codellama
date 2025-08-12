@@ -421,8 +421,38 @@ A user reports that their web application is randomly crashing with "NoneType ob
         print(f"💾 Results saved to: {output_path}")
 
 
-def main():
-    """Main evaluation function."""
+def evaluate_software_engineering(
+    model_path: str,
+    base_model: str = "codellama/CodeLlama-7b-Python-hf",
+    output_dir: str = "./results/se_evaluation",
+) -> None:
+    """Run software engineering evaluation.
+
+    Args:
+        model_path: Path to fine-tuned model checkpoint
+        base_model: Base model name
+        output_dir: Output directory for results
+    """
+    # Initialize evaluator
+    evaluator = SoftwareEngineeringEvaluator(model_path, base_model)
+
+    # Run evaluation
+    results = evaluator.run_evaluation()
+
+    # Save results
+    output_dir_path = pathlib.Path(output_dir)
+    timestamp = time.strftime("%Y%m%d_%H%M%S")
+    model_name = pathlib.Path(model_path).name
+    output_file = output_dir_path / f"se_eval_{model_name}_{timestamp}.json"
+
+    evaluator.save_results(results, output_file)
+
+    print("\n🎉 Software engineering evaluation completed!")
+    print(f"📁 Results: {output_file}")
+
+
+def main() -> None:
+    """CLI entrypoint for backward compatibility."""
     parser = argparse.ArgumentParser(
         description="Evaluate software engineering capabilities"
     )
@@ -440,22 +470,11 @@ def main():
 
     args = parser.parse_args()
 
-    # Initialize evaluator
-    evaluator = SoftwareEngineeringEvaluator(args.model_path, args.base_model)
-
-    # Run evaluation
-    results = evaluator.run_evaluation()
-
-    # Save results
-    output_dir = pathlib.Path(args.output_dir)
-    timestamp = time.strftime("%Y%m%d_%H%M%S")
-    model_name = pathlib.Path(args.model_path).name
-    output_file = output_dir / f"se_eval_{model_name}_{timestamp}.json"
-
-    evaluator.save_results(results, output_file)
-
-    print("\n🎉 Software engineering evaluation completed!")
-    print(f"📁 Results: {output_file}")
+    evaluate_software_engineering(
+        model_path=args.model_path,
+        base_model=args.base_model,
+        output_dir=args.output_dir,
+    )
 
 
 if __name__ == "__main__":

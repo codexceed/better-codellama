@@ -68,12 +68,22 @@ def run_lm_eval(
         return None
 
 
-def main():
-    """Run baseline evaluation on CodeLlama 7B Python model."""
+def run_baseline_evaluation(
+    model_path: str = "./models/codellama-7b-python",
+    results_dir: str = "./results/baseline",
+) -> int:
+    """Run baseline evaluation on CodeLlama 7B Python model.
+
+    Args:
+        model_path: Path to the model to evaluate
+        results_dir: Directory to save results
+
+    Returns:
+        Exit code (0 for success)
+    """
     # Configuration
-    model_path = "./models/codellama-7b-python"
-    results_dir = pathlib.Path("./results/baseline")
-    results_dir.mkdir(parents=True, exist_ok=True)
+    results_dir_path = pathlib.Path(results_dir)
+    results_dir_path.mkdir(parents=True, exist_ok=True)
 
     timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
 
@@ -110,7 +120,9 @@ def main():
         LOGGER.info("Running %s", task_config["description"])
         LOGGER.info("%s", "-" * 40)
 
-        output_file = results_dir / f"baseline_{task_config['name']}_{timestamp}.json"
+        output_file = (
+            results_dir_path / f"baseline_{task_config['name']}_{timestamp}.json"
+        )
 
         results = run_lm_eval(
             model_path=model_path,
@@ -140,7 +152,7 @@ def main():
             all_results[task_config["name"]] = {"error": "Evaluation failed"}
 
     # Save combined results
-    summary_file = results_dir / f"baseline_summary_{timestamp}.json"
+    summary_file = results_dir_path / f"baseline_summary_{timestamp}.json"
 
     summary = {
         "timestamp": timestamp,
@@ -172,6 +184,17 @@ def main():
     LOGGER.info("\nTarget improvements for fine-tuning:")
     LOGGER.info("- HumanEval Pass@1: 35%+ (from ~29% baseline)")
     LOGGER.info("- MBPP Pass@1: 45%+ (from ~38% baseline)")
+
+    return 0
+
+
+def main() -> int:
+    """CLI entrypoint for backward compatibility.
+
+    Returns:
+        Exit code from run_baseline_evaluation().
+    """
+    return run_baseline_evaluation()
 
 
 if __name__ == "__main__":

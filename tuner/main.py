@@ -8,6 +8,14 @@ import argparse
 import logging
 import sys
 
+from tuner.tasks import (
+    baseline_eval,
+    eval_software_engineering,
+    preprocess_data,
+    run_evaluation,
+    train_lora,
+)
+
 LOGGER = logging.getLogger(__name__)
 
 
@@ -89,11 +97,7 @@ def run_preprocess(_args: argparse.Namespace) -> int:
     LOGGER.info("Starting data preprocessing")
 
     try:
-        import tuner.tasks.preprocess_data
-
-        preprocess_main = tuner.tasks.preprocess_data.main
-
-        result = preprocess_main()
+        result = preprocess_data.preprocess_datasets()
         return result if result is not None else 0
     except (ImportError, RuntimeError) as e:
         LOGGER.error("Data preprocessing failed: %s", e)
@@ -112,19 +116,11 @@ def run_train(args: argparse.Namespace) -> int:
     LOGGER.info("Starting training")
 
     try:
-        import tuner.tasks.train_lora
-
-        train_main = tuner.tasks.train_lora.main
-
-        # Pass arguments to training function
-        sys.argv = ["train_lora"]
-        if args.config:
-            sys.argv.extend(["--config", args.config])
-        if args.phase:
-            sys.argv.extend(["--phase", str(args.phase)])
-        if args.resume_from_checkpoint:
-            sys.argv.extend(["--resume_from_checkpoint", args.resume_from_checkpoint])
-        result = train_main()
+        result = train_lora.train_model(
+            config_file=args.config,
+            phase=args.phase,
+            resume_from_checkpoint=args.resume_from_checkpoint,
+        )
         return result if result is not None else 0
     except (ImportError, RuntimeError) as e:
         LOGGER.error("Training failed: %s", e)
@@ -143,15 +139,7 @@ def run_evaluate(args: argparse.Namespace) -> int:
     LOGGER.info("Starting evaluation")
 
     try:
-        import tuner.tasks.run_evaluation
-
-        eval_main = tuner.tasks.run_evaluation.main
-
-        if args.model:
-            sys.argv = ["run_evaluation", "--model", args.model]
-        else:
-            sys.argv = ["run_evaluation"]
-        result = eval_main()
+        result = run_evaluation.evaluate_model(model_path=args.model)
         return result if result is not None else 0
     except (ImportError, RuntimeError) as e:
         LOGGER.error("Evaluation failed: %s", e)
@@ -167,19 +155,18 @@ def run_baseline(_args: argparse.Namespace) -> int:
     LOGGER.info("Starting baseline evaluation")
 
     try:
-        import tuner.tasks.baseline_eval
-
-        baseline_main = tuner.tasks.baseline_eval.main
-
-        result = baseline_main()
+        result = baseline_eval.run_baseline_evaluation()
         return result if result is not None else 0
     except (ImportError, RuntimeError) as e:
         LOGGER.error("Baseline evaluation failed: %s", e)
         return 1
 
 
-def run_se_eval(_args: argparse.Namespace) -> int:
+def run_se_eval(args: argparse.Namespace) -> int:
     """Run software engineering evaluation.
+
+    Args:
+        args: Command line arguments namespace.
 
     Returns:
         int: Exit code (0 for success, 1 for failure).
@@ -187,11 +174,11 @@ def run_se_eval(_args: argparse.Namespace) -> int:
     LOGGER.info("Starting software engineering evaluation")
 
     try:
-        import tuner.tasks.eval_software_engineering
-
-        se_main = tuner.tasks.eval_software_engineering.main
-
-        result = se_main()
+        # SE eval requires a model path - use a default if not provided
+        model_path = getattr(args, "model", None) or "./checkpoints/final"
+        result = eval_software_engineering.evaluate_software_engineering(
+            model_path=model_path
+        )
         return result if result is not None else 0
     except (ImportError, RuntimeError) as e:
         LOGGER.error("Software engineering evaluation failed: %s", e)

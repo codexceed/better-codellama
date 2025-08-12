@@ -19,7 +19,7 @@ from tuner.data import preprocessing
 LOGGER = logging.getLogger(__name__)
 
 
-def main():  # pylint: disable=too-many-locals,too-many-statements
+def preprocess_datasets() -> None:  # pylint: disable=too-many-locals,too-many-statements
     """Run dataset preprocessing pipeline."""
     LOGGER.info("🔄 Better CodeLlama - Dataset Preprocessing")
     LOGGER.info("=" * 50)
@@ -135,6 +135,11 @@ def main():  # pylint: disable=too-many-locals,too-many-statements
         LOGGER.error("❌ Error during preprocessing: %s", e)
         LOGGER.debug(traceback.format_exc())
         sys.exit(1)
+
+
+def main() -> None:
+    """CLI entrypoint for backward compatibility."""
+    preprocess_datasets()
 
 
 if __name__ == "__main__":

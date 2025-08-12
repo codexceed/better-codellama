@@ -421,8 +421,54 @@ class CodeLlamaTrainer:
         LOGGER.info("  - Phase 2: %s", self.output_dir / "final_phase2")
 
 
-def main():
-    """Main training function."""
+def train_model(
+    config_file: str = "./configs/codellama_lora.yaml",
+    phase: int | None = None,
+    resume_from_checkpoint: str | None = None,
+    *,
+    model_name: str = "codellama/CodeLlama-7b-Python-hf",
+    output_dir: str = "./checkpoints",
+    data_dir: str = "./data",
+) -> int:
+    """Train the model with specified parameters.
+
+    Args:
+        config_file: Path to LoRA configuration file
+        phase: Specific training phase (1=general, 2=specialized)
+        resume_from_checkpoint: Path to checkpoint to resume from
+        model_name: HuggingFace model name
+        output_dir: Output directory for checkpoints
+        data_dir: Data directory
+
+    Returns:
+        Exit code (0 for success)
+    """
+    # Initialize trainer
+    trainer = CodeLlamaTrainer(
+        model_name=model_name,
+        output_dir=output_dir,
+        data_dir=data_dir,
+        config_file=config_file,
+    )
+
+    if phase:
+        # Run specific phase only
+        trainer.setup_model_and_tokenizer()
+        trainer.setup_lora_config()
+        trainer.train_phase(phase, resume_from_checkpoint=resume_from_checkpoint)
+    else:
+        # Run full two-phase training
+        trainer.run_full_training(resume_from_checkpoint=resume_from_checkpoint)
+
+    return 0
+
+
+def main() -> int:
+    """CLI entrypoint for backward compatibility.
+
+    Returns:
+        Exit code (0 for success).
+    """
     parser = argparse.ArgumentParser(description="Train CodeLlama with LoRA")
     parser.add_argument(
         "--model_name",
@@ -442,7 +488,7 @@ def main():
         "--phase",
         type=int,
         choices=[1, 2],
-        help="Run specific phase only (default: run both phases)",
+        help="Run specific training phase (1=general, 2=specialized)",
     )
     parser.add_argument(
         "--resume_from_checkpoint",
@@ -451,24 +497,14 @@ def main():
 
     args = parser.parse_args()
 
-    # Initialize trainer
-    trainer = CodeLlamaTrainer(
+    return train_model(
+        config_file=args.config_file,
+        phase=args.phase,
+        resume_from_checkpoint=args.resume_from_checkpoint,
         model_name=args.model_name,
         output_dir=args.output_dir,
         data_dir=args.data_dir,
-        config_file=args.config_file,
     )
-
-    if args.phase:
-        # Run specific phase only
-        trainer.setup_model_and_tokenizer()
-        trainer.setup_lora_config()
-        trainer.train_phase(
-            args.phase, resume_from_checkpoint=args.resume_from_checkpoint
-        )
-    else:
-        # Run full two-phase training
-        trainer.run_full_training(resume_from_checkpoint=args.resume_from_checkpoint)
 
 
 if __name__ == "__main__":
